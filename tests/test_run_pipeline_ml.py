@@ -280,3 +280,100 @@ def test_si_falla_la_descarga_de_modelos_no_se_infiere(ml, monkeypatch):
     monkeypatch.setattr(modelos_hf, "descargar_modelos", falla)
     assert rp.main(["--etapas", "ml", "--descargar-modelos"]) == 1
     assert ml["inferir"] == []
+
+
+# --- --reproducir (apartado «6 bis» del README) ----------------------------------------------------
+@pytest.fixture
+def pasos(monkeypatch):
+    """Sustituye los 4 pasos de `--reproducir`; registra cada llamada y devuelve `resultado[paso]`."""
+    llamadas, resultado = [], {"silver": True, "gold": True, "ml": True, "dashboard": 0}
+
+    def falso(nombre):
+        def f(*a, **k):
+            llamadas.append((nombre, a, k))
+            return resultado[nombre]
+        return f
+
+    monkeypatch.setattr(rp, "silver_desde_hf", falso("silver"))
+    monkeypatch.setattr(rp, "etapa_gold", falso("gold"))
+    monkeypatch.setattr(rp, "etapa_ml", falso("ml"))
+    monkeypatch.setattr(rp, "lanzar_dashboard", falso("dashboard"))
+    return llamadas, resultado
+
+
+def test_reproducir_encadena_los_cuatro_pasos_en_orden(pasos):
+    llamadas, _ = pasos
+    assert rp.main(["--reproducir"]) == 0
+    assert [n for n, *_ in llamadas] == ["silver", "gold", "ml", "dashboard"]
+    _, a, k = llamadas[2]
+    assert a[0] == ["inferir"] and a[1] == "v1"                     # solo inferir, con el modelo v1
+    assert a[5] == rp.INFERIR_DESDE_REPRODUCIR and a[9] is True      # desde la fecha del README y verificando
+    assert k == {"descargar_modelos": True}                          # baja el modelo y no publica
+
+
+def test_reproducir_respeta_inferir_desde_y_sin_dashboard(pasos):
+    llamadas, _ = pasos
+    assert rp.main(["--reproducir", "--sin-dashboard", "--inferir-desde", "2026-11-01"]) == 0
+    assert [n for n, *_ in llamadas] == ["silver", "gold", "ml"]
+    assert str(llamadas[2][1][5]) == "2026-11-01"
+
+
+@pytest.mark.parametrize("falla", ["silver", "gold", "ml"])
+def test_reproducir_se_detiene_en_el_primer_paso_que_falla(pasos, falla):
+    llamadas, resultado = pasos
+    resultado[falla] = False
+    assert rp.main(["--reproducir"]) == 1
+    orden = ["silver", "gold", "ml"]
+    assert [n for n, *_ in llamadas] == orden[: orden.index(falla) + 1]
+
+
+def test_reproducir_devuelve_el_codigo_del_dashboard(pasos):
+    _, resultado = pasos
+    resultado["dashboard"] = 2
+    assert rp.main(["--reproducir"]) == 2
+
+
+@pytest.mark.parametrize("extra", [["--etapas", "gold"], ["--desde", "2024-01-01"], ["--subir-hf"], ["--continuar"],
+                                   ["--ml-acciones", "entrenar", "inferir"], ["--sobrescribir-modelo"]])
+def test_reproducir_rechaza_opciones_incompatibles(pasos, extra):
+    with pytest.raises(SystemExit) as exc:
+        rp.main(["--reproducir", *extra])
+    assert exc.value.code == 2
+    assert pasos[0] == []
+
+
+def test_sin_dashboard_exige_reproducir(pasos):
+    with pytest.raises(SystemExit) as exc:
+        rp.main(["--etapas", "gold", "--sin-dashboard"])
+    assert exc.value.code == 2
+
+
+def test_silver_desde_hf_ejecuta_la_cli_de_silver_y_respeta_su_codigo(monkeypatch):
+    cmds = []
+    codigo = {"valor": 0}
+
+    def run(cmd, **k):
+        cmds.append(cmd)
+        return SimpleNamespace(returncode=codigo["valor"])
+
+    monkeypatch.setattr(rp.subprocess, "run", run)
+    assert rp.silver_desde_hf() is True
+    assert cmds[0][1:] == ["-m", "src.silver", "--descargar-hf"]
+    codigo["valor"] = 3
+    assert rp.silver_desde_hf() is False
+
+
+def test_lanzar_dashboard_usa_la_gold_local(monkeypatch):
+    cmds = []
+    monkeypatch.setattr(rp.subprocess, "run", lambda cmd, **k: cmds.append(cmd) or SimpleNamespace(returncode=0))
+    assert rp.lanzar_dashboard() == 0
+    assert cmds[0][1:] == [str(rp.SCRIPT_DASHBOARD), "--local"]
+    assert rp.SCRIPT_DASHBOARD.exists()
+
+
+def test_cerrar_el_dashboard_con_ctrl_c_no_es_un_error(monkeypatch):
+    def run(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(rp.subprocess, "run", run)
+    assert rp.lanzar_dashboard() == 0

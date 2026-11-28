@@ -9,6 +9,10 @@ disponible; la inferencia predice el último día disponible salvo que se indiqu
 
 Si una etapa de Silver, Gold o ML falla, el pipeline se detiene (``--continuar`` lo evita).
 
+``--reproducir`` levanta el producto desde cero con los datos archivados en Hugging Face (apartado «6 bis» del README):
+Bronze archivado -> Silver, Silver -> Gold, modelo v1 -> predicciones y verificación, y el dashboard sobre la Gold
+generada. Solo necesita ``HF_TOKEN`` de lectura en ``.env``.
+
 Ejemplos::
 
     python run_pipeline.py --desde 2020-01-01 --hasta 2024-12-31 --etapas ingesta silver
@@ -18,6 +22,8 @@ Ejemplos::
     python run_pipeline.py --etapas ml --inferir-desde 2026-09-01 --inferir-hasta 2026-10-20
     python run_pipeline.py --etapas gold ml --ml-acciones entrenar inferir --version-modelo v2   # reentrenar
     python run_pipeline.py --etapas ml --subir-hf          # predecir, verificar y publicar las predicciones en Hugging Face
+    python run_pipeline.py --reproducir                    # todo desde los datos archivados y abre el dashboard
+    python run_pipeline.py --reproducir --sin-dashboard --inferir-desde 2026-11-01
 """
 
 from __future__ import annotations
@@ -44,6 +50,9 @@ VARIANTES = ("con_fwi", "sin_fwi")              # principal y respaldo (DEC-48)
 ANIO_DESDE = "2009"
 EXCLUIR = ("viento",)
 PARAMETROS = ("scale_pos_weight=1",)
+
+#: Primer día D que predice `--reproducir` si no se indica `--inferir-desde` (el mismo que el README y evidencias.yml).
+INFERIR_DESDE_REPRODUCIR = date(2026, 10, 1)
 
 
 def etapa_ingesta(desde: date, hasta: date, fuentes: list[str], subir_hf: bool) -> bool:
@@ -214,11 +223,51 @@ def etapa_ml(acciones: list[str], version: str, principal: str | None, respaldo:
     return True
 
 
+def silver_desde_hf() -> bool:
+    """Paso 1 de `--reproducir`: Bronze archivado en Hugging Face (raw/) -> Silver (`python -m src.silver --descargar-hf`)."""
+    log.info("=== Silver: python -m src.silver --descargar-hf ===")
+    r = subprocess.run([sys.executable, "-m", "src.silver", "--descargar-hf"], check=False)
+    if r.returncode != 0:
+        log.error("La etapa Silver ha fallado (código %d)", r.returncode)
+        return False
+    return True
+
+
+#: Lanzador del dashboard (paso 4 de `--reproducir`).
+SCRIPT_DASHBOARD = Path(__file__).resolve().parent / "run_dashboard.py"
+
+
+def lanzar_dashboard() -> int:
+    """Paso 4 de `--reproducir`: `run_dashboard.py --local` sobre la Gold generada. Se queda abierto hasta Ctrl+C."""
+    log.info("=== Dashboard: run_dashboard.py --local (Ctrl+C para cerrarlo) ===")
+    try:
+        return subprocess.run([sys.executable, str(SCRIPT_DASHBOARD), "--local"], check=False).returncode
+    except KeyboardInterrupt:
+        log.info("Dashboard cerrado")
+        return 0
+
+
+def reproducir(args: argparse.Namespace) -> int:
+    """Encadena los 4 pasos del apartado «6 bis» del README; se detiene en el primero que falle."""
+    if not silver_desde_hf():
+        return 1
+    if not etapa_gold():
+        return 1
+    if not etapa_ml(["inferir"], args.version_modelo, args.modelo, args.modelo_respaldo, False,
+                    args.inferir_desde or INFERIR_DESDE_REPRODUCIR, args.inferir_hasta,
+                    args.reemplazar_predicciones, args.ejemplo_dir, not args.sin_verificar, descargar_modelos=True):
+        return 1
+    log.info("Pipeline reproducido: predicciones en data/gold/")
+    if args.sin_dashboard:
+        return 0
+    return lanzar_dashboard()
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Pipeline de Piriscope")
     p.add_argument("--desde", type=date.fromisoformat, help="inicio de la ingesta y Silver")
     p.add_argument("--hasta", type=date.fromisoformat, help="fin de la ingesta y Silver")
-    p.add_argument("--etapas", nargs="+", choices=ETAPAS, default=list(ETAPAS))
+    p.add_argument("--etapas", nargs="+", choices=ETAPAS, help="por defecto, todas")
     p.add_argument("--fuentes", nargs="+", choices=FUENTES, default=list(FUENTES))
     p.add_argument("--subir-hf", action="store_true",
                    help="Subir a Hugging Face los originales (ingesta), data/silver (Silver) y las predicciones de Gold (ml)")
@@ -239,17 +288,36 @@ def main(argv: list[str] | None = None) -> int:
     ml.add_argument("--descargar-modelos", action="store_true",
                     help="bajar antes de Hugging Face los modelos de --version-modelo a models/ (no hace falta reentrenar)")
     p.add_argument("--continuar", action="store_true", help="seguir con las etapas siguientes aunque falle Silver, Gold o ML")
+    rep = p.add_argument_group("reproducir (apartado «6 bis» del README)")
+    rep.add_argument("--reproducir", action="store_true",
+                     help="todo desde los datos archivados en Hugging Face: Silver, Gold, predicciones con el modelo "
+                          f"descargado (desde {INFERIR_DESDE_REPRODUCIR} salvo --inferir-desde) y el dashboard")
+    rep.add_argument("--sin-dashboard", action="store_true", help="con --reproducir, no abrir el dashboard al terminar")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
     configurar_logging(logging.DEBUG if args.verbose else logging.INFO)
 
-    etapas = [e for e in ETAPAS if e in args.etapas]          # siempre en el orden del pipeline
+    if args.reproducir:
+        incompatibles = {"--etapas": args.etapas, "--desde": args.desde, "--hasta": args.hasta,
+                         "--subir-hf": args.subir_hf, "--continuar": args.continuar,
+                         "--sobrescribir-modelo": args.sobrescribir_modelo,
+                         "--ml-acciones entrenar": "entrenar" in args.ml_acciones}
+        usadas = [o for o, v in incompatibles.items() if v]
+        if usadas:
+            p.error(f"--reproducir no admite {', '.join(usadas)}: reproduce con los datos archivados, sin reentrenar ni publicar")
+    elif args.sin_dashboard:
+        p.error("--sin-dashboard solo tiene sentido con --reproducir")
+
+    if args.inferir_desde and args.inferir_hasta and args.inferir_hasta < args.inferir_desde:
+        p.error("--inferir-hasta debe ser posterior a --inferir-desde")
+    if args.reproducir:
+        return reproducir(args)
+
+    etapas = [e for e in ETAPAS if e in (args.etapas or ETAPAS)]          # siempre en el orden del pipeline
     if {"ingesta", "silver"} & set(etapas) and not (args.desde and args.hasta):
         p.error("--desde y --hasta son obligatorios para las etapas ingesta y silver")
     if args.desde and args.hasta and args.hasta < args.desde:
         p.error("--hasta debe ser posterior a --desde")
-    if args.inferir_desde and args.inferir_hasta and args.inferir_hasta < args.inferir_desde:
-        p.error("--inferir-hasta debe ser posterior a --inferir-desde")
 
     ok = True
     for etapa in etapas:
