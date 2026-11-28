@@ -176,7 +176,10 @@ def descargar_modelos(
     destino.mkdir(parents=True, exist_ok=True)
     copiados = []
     for ruta in ficheros:
-        shutil.copy2(ruta, destino / ruta.name)
+        # La caché de Hugging Face guarda algunos ficheros en solo lectura: se copia solo el contenido (no los
+        # permisos) y se borra antes la copia anterior, para que una segunda descarga pueda sobrescribirla.
+        (destino / ruta.name).unlink(missing_ok=True)
+        shutil.copyfile(ruta, destino / ruta.name)
         copiados.append(destino / ruta.name)
     log.info("Modelos %s descargados en %s: %s", version, destino, ", ".join(ids_completos))
     return copiados

@@ -182,6 +182,15 @@ python run_pipeline.py --etapas ml --descargar-modelos \
 python run_dashboard.py --local                           # 4. dashboard sobre la Gold generada (http://localhost:8501)
 ```
 
+O los cuatro de una vez, en cualquier sistema operativo:
+
+```bash
+python run_pipeline.py --reproducir                       # pasos 1-4; se detiene en el primero que falle
+python run_pipeline.py --reproducir --sin-dashboard       # pasos 1-3, sin abrir el dashboard
+```
+
+`--reproducir` predice desde el 2026-10-01 salvo que se indique `--inferir-desde`, y admite también `--inferir-hasta`, `--version-modelo`, `--ejemplo-dir` y `--sin-verificar`. No reentrena ni publica, así que rechaza `--etapas`, `--desde`, `--hasta`, `--subir-hf`, `--continuar`, `--sobrescribir-modelo` y `--ml-acciones entrenar`.
+
 - El paso 3 baja `models/v1_*` de Hugging Face (`python -m src.ml.modelos_hf`), predice desde la fecha indicada hasta el último día con datos y ejecuta `scripts/verificar_salidas.py`; si alguna comprobación falla, el pipeline termina con error.
 - Sin `--inferir-desde` predice solo el último día. Para escribir las predicciones nuevas sobre las publicadas, copia antes a `data/gold/` los `predicciones.parquet` y `explicaciones.parquet` del dataset (es lo que hace el workflow de evidencias).
 - Duraciones medidas en un runner estándar de GitHub Actions (`ubuntu-latest`); la memoria máxima fue de ~2,8 GB en Gold.
