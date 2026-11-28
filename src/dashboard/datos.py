@@ -307,13 +307,13 @@ def leer_enlace(fecha: str | None, municipio: str | None, primera: pd.Timestamp,
             pedida = date.fromisoformat(fecha)
         except ValueError:
             avisos.append("La fecha del enlace no es válida (formato AAAA-MM-DD). "
-                          f"Se muestra la última disponible, el {fmt_fecha(ultima)}.")
+                          f"Se muestra la última fecha disponible, el {fmt_fecha(ultima)}.")
         else:
             if primera.date() <= pedida <= ultima.date():
                 elegida = pedida
             else:
-                avisos.append(f"No hay predicciones para el {pedida:%d/%m/%Y}, la fecha del enlace: van del "
-                              f"{fmt_fecha(primera)} al {fmt_fecha(ultima)}. Se muestra la última disponible.")
+                avisos.append(f"No hay predicciones para la fecha del enlace ({pedida:%d/%m/%Y}). El periodo disponible "
+                              f"es del {fmt_fecha(primera)} al {fmt_fecha(ultima)}. Se muestra la última fecha disponible.")
     if municipio and municipio not in municipios:
         avisos.append("El municipio del enlace no existe en Galicia (código INE de 5 cifras). Se muestra otro municipio.")
         municipio = None
