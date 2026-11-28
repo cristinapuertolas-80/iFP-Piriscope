@@ -67,6 +67,7 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
 | [DEC-55](#dec-55-predicción-diaria-automática-en-github-actions) | Predicción diaria automática en GitHub Actions | Arquitectura / Proceso | Aceptada |
 | [DEC-56](#dec-56-monitorización-del-sistema-y-desviación-de-las-variables-de-entrada) | Monitorización del sistema y desviación de las variables de entrada | Calidad / Operación | Aceptada (umbrales provisionales) |
 | [DEC-57](#dec-57-reproducibilidad-del-reentrenamiento-comparación-de-v1-con-v1-check) | Reproducibilidad del reentrenamiento: comparación de v1 con v1-check | Reproducibilidad | Aceptada |
+| [DEC-58](#dec-58-reproducir-el-pipeline-con-un-solo-comando-run_pipelinepy---reproducir) | Reproducir el pipeline con un solo comando (`run_pipeline.py --reproducir`) | Reproducibilidad / Operación | Aceptada |
 
 ---
 
@@ -779,6 +780,26 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
   - `best_iteration` es 1 en el modelo sin FWI y 31 en el modelo con FWI (de 500 árboles posibles): la parada temprana corta pronto y el modelo de respaldo queda con muy pocos árboles. Con tan pocos árboles, la reproducibilidad depende de usar las mismas versiones de las librerías (lockfile, DEC-54).
   - Se comprobó con `experimento.py --final`; la ruta del orquestador (`--ml-acciones entrenar`) sigue sin verificarse con datos reales.
   - Los ficheros `v1-check_*` son de prueba y no se publican en Hugging Face.
+
+---
+
+### DEC-58. Reproducir el pipeline con un solo comando (`run_pipeline.py --reproducir`)
+
+- **Fecha:** 2026-11-28 · **Estado:** Aceptada
+- **Responsable:** Guillermo (Data Engineering) · **Issue/PR:** feat/arranque-comando
+- **Contexto:** el dashboard ya arrancaba con un comando (`run_dashboard.py`), pero reproducir el producto desde los datos archivados exigía los 4 comandos del apartado «6 bis» del README. El criterio 2 de NF4 (arranque con un comando) estaba en riesgo alto (propuesta de mejoras para NF4, tarea 2).
+- **Decisión:**
+  - `python run_pipeline.py --reproducir` encadena los 4 pasos de DEC-54: `python -m src.silver --descargar-hf` (Bronze archivado → Silver, con validación), Gold, inferencia con el modelo `v1` descargado de Hugging Face más `verificar_salidas.py`, y `run_dashboard.py --local` sobre la Gold generada. Se detiene en el primer paso que falle (código 1). Solo necesita `HF_TOKEN` de lectura en `.env`.
+  - Por defecto predice desde el **2026-10-01**, la misma fecha que el README y `evidencias.yml`, para que el resultado se pueda comparar con las evidencias de NF3. Admite `--inferir-desde`, `--inferir-hasta`, `--version-modelo`, `--ejemplo-dir` y `--sin-verificar`.
+  - `--sin-dashboard` hace solo los pasos 1 a 3. Es la base del futuro `docker compose run pipeline`.
+  - **Reproducir no reentrena ni publica:** rechaza con un mensaje `--etapas`, `--desde`, `--hasta`, `--subir-hf`, `--continuar`, `--sobrescribir-modelo` y `--ml-acciones entrenar`.
+  - Se corrige `modelos_hf.descargar_modelos`: copiaba los `.joblib` con `shutil.copy2`, que conserva el modo de solo lectura de la caché de Hugging Face, y una segunda descarga fallaba con `PermissionError`. Ahora borra la copia anterior y copia solo el contenido. En `evidencias.yml` no se veía porque la máquina empieza siempre limpia.
+- **Alternativas descartadas:** un script de shell o un `Makefile` como única vía (no funcionan igual en Windows; el `Makefile` queda como opción para Linux y macOS); una etapa más en `--etapas` (la Silver de reproducción no usa fechas y descarga el Bronze, a diferencia de la etapa `silver`, que exige `--desde`/`--hasta`); predecir solo el último día (no se podría comparar con las evidencias).
+- **Consecuencias:**
+  - Ejecución en local (Linux, datos hasta el 25/11/2026): 6 min 48 s para los pasos 1 a 3. Silver con 96 comprobaciones, 0 errores y 2 avisos; 16.965 predicciones del 2026-10-02 al 2026-11-25 (313 municipios) y `verificar_salidas.py` correcto. El dashboard arranca sobre la Gold generada y se comprobó a mano.
+  - `tests/test_run_pipeline_ml.py` cubre el orden de los pasos, la parada al fallar, las opciones incompatibles y el cierre con Ctrl+C; `tests/test_modelos_hf.py`, la segunda descarga sobre copias de solo lectura.
+  - La fecha por defecto quedará antigua con el tiempo: cuanto más tarde se ejecute, más días se predicen (unos segundos más por cada mes).
+  - Pendiente (tarea 2): `Dockerfile` y `docker-compose.yml`, y el `Makefile` opcional.
 
 ---
 
