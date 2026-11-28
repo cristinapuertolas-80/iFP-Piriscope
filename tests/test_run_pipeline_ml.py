@@ -395,12 +395,14 @@ def sin_token(monkeypatch):
 
 
 @pytest.mark.parametrize("opcion", ["--desde", "--hasta", "--inferir-desde", "--inferir-hasta"])
-@pytest.mark.parametrize("fecha", ["2024-02-31", "2024-13-01", "31/12/2024", "ayer"])
-def test_fecha_imposible_da_un_mensaje_claro(etapas, capsys, opcion, fecha):
+@pytest.mark.parametrize("fecha, motivo", [("2024-02-31", "no existe"), ("2024-13-01", "no existe"),
+                                           ("31/12/2024", "no es válida"), ("ayer", "no es válida")])
+def test_fecha_imposible_da_un_mensaje_claro(etapas, capsys, opcion, fecha, motivo):
     with pytest.raises(SystemExit) as exc:
         rp.main(["--etapas", "gold", opcion, fecha])
     assert exc.value.code == 2
-    assert f"fecha no válida: '{fecha}'" in capsys.readouterr().err
+    assert (f"La fecha «{fecha}» {motivo}. Introduce una fecha real con el formato AAAA-MM-DD."
+            in capsys.readouterr().err)
     assert etapas[0] == []
 
 
@@ -445,4 +447,4 @@ def test_silver_rechaza_fechas_imposibles(capsys, argv):
 
     with pytest.raises(SystemExit):
         silver.main(argv)
-    assert "fecha no válida" in capsys.readouterr().err
+    assert "Introduce una fecha real" in capsys.readouterr().err

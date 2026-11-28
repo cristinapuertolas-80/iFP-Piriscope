@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import logging
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -92,8 +93,9 @@ def fecha_argumento(texto: str) -> date:
     try:
         return date.fromisoformat(texto)
     except ValueError as exc:
+        motivo = "no existe" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", texto) else "no es válida"
         raise argparse.ArgumentTypeError(
-            f"fecha no válida: '{texto}'. Usa el formato AAAA-MM-DD y un día que exista") from exc
+            f"La fecha «{texto}» {motivo}. Introduce una fecha real con el formato AAAA-MM-DD.") from exc
 
 
 def configurar_logging(nivel: int = logging.INFO) -> None:
