@@ -315,7 +315,8 @@ def leer_enlace(fecha: str | None, municipio: str | None, primera: pd.Timestamp,
                 avisos.append(f"No hay predicciones para la fecha del enlace ({pedida:%d/%m/%Y}). El periodo disponible "
                               f"es del {fmt_fecha(primera)} al {fmt_fecha(ultima)}. Se muestra la última fecha disponible.")
     if municipio and municipio not in municipios:
-        avisos.append("El municipio del enlace no existe en Galicia (código INE de 5 cifras). Se muestra otro municipio.")
+        avisos.append("El municipio del enlace no existe en Galicia (código INE de 5 cifras). "
+                      "Se muestra un municipio con el mayor índice de riesgo del día.")
         municipio = None
     return elegida, municipio or None, avisos
 
