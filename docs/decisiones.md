@@ -68,6 +68,7 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
 | [DEC-56](#dec-56-monitorización-del-sistema-y-desviación-de-las-variables-de-entrada) | Monitorización del sistema y desviación de las variables de entrada | Calidad / Operación | Aceptada (umbrales provisionales) |
 | [DEC-57](#dec-57-reproducibilidad-del-reentrenamiento-comparación-de-v1-con-v1-check) | Reproducibilidad del reentrenamiento: comparación de v1 con v1-check | Reproducibilidad | Aceptada |
 | [DEC-58](#dec-58-reproducir-el-pipeline-con-un-solo-comando-run_pipelinepy---reproducir) | Reproducir el pipeline con un solo comando (`run_pipeline.py --reproducir`) | Reproducibilidad / Operación | Aceptada |
+| [DEC-59](#dec-59-arranque-con-docker-dashboard-y-pipeline) | Arranque con Docker: dashboard y pipeline | Reproducibilidad / Operación | Aceptada |
 
 ---
 
@@ -799,7 +800,27 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
   - Ejecución en local (Linux, datos hasta el 25/11/2026): 6 min 48 s para los pasos 1 a 3. Silver con 96 comprobaciones, 0 errores y 2 avisos; 16.965 predicciones del 2026-10-02 al 2026-11-25 (313 municipios) y `verificar_salidas.py` correcto. El dashboard arranca sobre la Gold generada y se comprobó a mano.
   - `tests/test_run_pipeline_ml.py` cubre el orden de los pasos, la parada al fallar, las opciones incompatibles y el cierre con Ctrl+C; `tests/test_modelos_hf.py`, la segunda descarga sobre copias de solo lectura.
   - La fecha por defecto quedará antigua con el tiempo: cuanto más tarde se ejecute, más días se predicen (unos segundos más por cada mes).
-  - Pendiente (tarea 2): `Dockerfile` y `docker-compose.yml`, y el `Makefile` opcional.
+  - Pendiente (tarea 2): `Dockerfile` y `docker-compose.yml` (→ DEC-59), y el `Makefile` opcional.
+
+---
+
+### DEC-59. Arranque con Docker: dashboard y pipeline
+
+- **Fecha:** 2026-11-28 · **Estado:** Aceptada
+- **Responsable:** Guillermo (Data Engineering) · **Issue/PR:** build/docker
+- **Contexto:** `--reproducir` (DEC-58) y `run_dashboard.py` necesitan Python, y el entorno de cada equipo puede no coincidir con el fijado (3.12 y lockfile, DEC-54).
+- **Decisión:**
+  - Una sola imagen (`Dockerfile`: `python:3.12-slim` y `environment/requirements-lock.txt`) y dos servicios en `docker-compose.yml`: `docker compose up` levanta el dashboard y `docker compose run --rm pipeline` ejecuta `run_pipeline.py --reproducir --sin-dashboard`. El pipeline lleva un perfil para que `up` no lo arranque.
+  - El dashboard usa por defecto las predicciones publicadas en Hugging Face, como `run_dashboard.py`; `PIRISCOPE_DASHBOARD_ORIGEN=local` muestra las de `data/gold`.
+  - `data/` y `models/` se montan desde el equipo. La caché de Hugging Face va en `data/.cache`.
+  - **Seguridad:** el contenedor no se ejecuta como root; `HF_TOKEN` se pasa al arrancar, `.env` está excluido de la imagen (`.dockerignore`) y del resto de claves no se pasa ninguna; el puerto solo se abre en `127.0.0.1`.
+- **Alternativas descartadas:** dos imágenes (la del dashboard sería más pequeña, pero hay que mantener dos entornos y el dashboard no usaría el lockfile); `env_file: .env` (pasaría también las claves de AEMET y Copernicus, que no hacen falta); copiar los datos en la imagen (ocupan más y quedan obsoletos).
+- **Consecuencias:**
+  - Imagen de 2,34 GB, construida en 2 min 43 s. Dentro de ella pasan 393 tests y se omite 1, que necesita tablas Silver reales.
+  - Pipeline desde un clon limpio: 10 min 52 s, de los cuales unos 9 min 30 s son la descarga del Bronze con esperas por el límite de peticiones de Hugging Face. Silver con 0 errores y 2 avisos, `verificar_salidas.py` correcto y 16.965 predicciones **idénticas** a las de la ejecución sin Docker (Python 3.14): diferencia máxima 0 y ningún cambio de nivel (`comparar_predicciones.py`).
+  - El dashboard arranca sin errores con los datos de Hugging Face y con los locales; sin token, indica que falta el acceso.
+  - Probado solo en Linux (Docker 29.1, Compose 2.40): falta probarlo en Windows y macOS. En Linux, un usuario distinto del 1000 debe indicar `PIRISCOPE_UID` y `PIRISCOPE_GID`.
+  - El código va dentro de la imagen: tras un `git pull` hay que ejecutar `docker compose build`.
 
 ---
 

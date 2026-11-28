@@ -1,0 +1,29 @@
+# Secretos: el token se pasa al arrancar (docker-compose.yml), nunca se copia en la imagen
+.env
+.env.*
+**/.env
+**/.env.*
+.streamlit/secrets.toml
+secrets/
+**/*.secret
+**/*.key
+
+# Datos y modelos: se montan como volúmenes
+data/
+models/
+
+# Git, entornos, cachés y ficheros locales
+.git/
+.github/
+.venv/
+venv/
+env/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.cache/
+**/*.log
+.vscode/
+.idea/
+evidencias/
+publicado/

@@ -210,6 +210,21 @@ La primera vez crea `.venv` (o usa el entorno activo), instala solo las librerí
 
 El dashboard solo lee `predicciones.parquet` y `explicaciones.parquet` de Gold (y, si existe, `monitorizacion.json`, que alimenta la pestaña «Estado del sistema»), que descarga del dataset de Hugging Face (sin conexión usa `data/gold/`). Con el entorno ya preparado también se puede lanzar con `streamlit run src/dashboard/app.py`. El contrato de datos con ML está en [docs/contrato_dashboard_gold.md](docs/contrato_dashboard_gold.md) y el detalle del dashboard en [src/dashboard/README.md](src/dashboard/README.md).
 
+### 7 bis. Con Docker (sin instalar Python)
+
+Solo hace falta Docker con Compose y el token de lectura de Hugging Face en `.env` (apartado 3):
+
+```bash
+docker compose up                        # dashboard en http://localhost:8501 (Ctrl+C para cerrarlo)
+docker compose run --rm pipeline         # reproduce los pasos 1-3 del apartado «6 bis» en data/ y models/
+```
+
+- La primera vez construye la imagen (Python 3.12 y `environment/requirements-lock.txt`). Tras actualizar el código (`git pull`), reconstrúyela con `docker compose build`.
+- El dashboard muestra las predicciones publicadas en Hugging Face. Para ver las que genera el servicio `pipeline`, añade `PIRISCOPE_DASHBOARD_ORIGEN=local` a `.env`.
+- El pipeline admite las mismas opciones que `--reproducir`: `docker compose run --rm pipeline --inferir-desde 2026-11-01`.
+- `data/` y `models/` se comparten con el contenedor; el token se pasa al arrancar y no se guarda en la imagen. El puerto solo es accesible desde el propio equipo (`PIRISCOPE_PUERTO` lo cambia).
+- En Linux, si tu usuario no es el 1000 (`id -u`), añade `PIRISCOPE_UID` y `PIRISCOPE_GID` a `.env`.
+
 ### 8. Ejecutar los tests
 
 ```bash
@@ -267,6 +282,8 @@ Estructura real del repositorio (se omiten los `__init__.py`). Los módulos de `
 iFP-Piriscope/
 ├── run_pipeline.py                 # Orquestador único: ingesta → Silver → Gold → ML (entrenar / inferir / verificar)
 ├── run_dashboard.py                # Lanzador del dashboard en un comando (entorno, token de HF, arranque)
+├── Dockerfile                      # Imagen con el entorno fijado (pipeline y dashboard)
+├── docker-compose.yml              # Servicios dashboard y pipeline
 ├── pytest.ini · .env.example · .gitignore · .gitattributes · README.md · CONTRIBUTING.md
 │
 ├── src/
