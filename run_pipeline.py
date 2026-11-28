@@ -35,7 +35,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from src.ingest.common import configurar_logging
+from src.ingest.common import configurar_logging, fecha_argumento
 
 log = logging.getLogger("piriscope.pipeline")
 
@@ -223,6 +223,18 @@ def etapa_ml(acciones: list[str], version: str, principal: str | None, respaldo:
     return True
 
 
+def hay_token(escritura: bool = False) -> bool:
+    """Comprueba el token de Hugging Face antes de empezar, para no fallar a mitad del pipeline."""
+    from src.ingest import hf_hub
+
+    try:
+        hf_hub.exigir_token(escritura)
+    except RuntimeError as e:
+        log.error("%s", e)
+        return False
+    return True
+
+
 def silver_desde_hf() -> bool:
     """Paso 1 de `--reproducir`: Bronze archivado en Hugging Face (raw/) -> Silver (`python -m src.silver --descargar-hf`)."""
     log.info("=== Silver: python -m src.silver --descargar-hf ===")
@@ -265,8 +277,8 @@ def reproducir(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Pipeline de Piriscope")
-    p.add_argument("--desde", type=date.fromisoformat, help="inicio de la ingesta y Silver")
-    p.add_argument("--hasta", type=date.fromisoformat, help="fin de la ingesta y Silver")
+    p.add_argument("--desde", type=fecha_argumento, help="inicio de la ingesta y Silver")
+    p.add_argument("--hasta", type=fecha_argumento, help="fin de la ingesta y Silver")
     p.add_argument("--etapas", nargs="+", choices=ETAPAS, help="por defecto, todas")
     p.add_argument("--fuentes", nargs="+", choices=FUENTES, default=list(FUENTES))
     p.add_argument("--subir-hf", action="store_true",
@@ -279,8 +291,8 @@ def main(argv: list[str] | None = None) -> int:
     ml.add_argument("--modelo-respaldo", default=None, help="id del modelo de respaldo (por defecto, el `sin_fwi`)")
     ml.add_argument("--sobrescribir-modelo", action="store_true",
                     help="permite entrenar encima de una versión de modelo que ya existe")
-    ml.add_argument("--inferir-desde", type=date.fromisoformat, help="primer día D a predecir (por defecto, el último disponible)")
-    ml.add_argument("--inferir-hasta", type=date.fromisoformat, help="último día D a predecir")
+    ml.add_argument("--inferir-desde", type=fecha_argumento, help="primer día D a predecir (por defecto, el último disponible)")
+    ml.add_argument("--inferir-hasta", type=fecha_argumento, help="último día D a predecir")
     ml.add_argument("--reemplazar-predicciones", action="store_true",
                     help="empieza de cero: descarta TODO el contenido anterior de predicciones y explicaciones")
     ml.add_argument("--ejemplo-dir", type=Path, default=None, help="carpeta para las figuras SHAP de ejemplo")
@@ -311,13 +323,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.inferir_desde and args.inferir_hasta and args.inferir_hasta < args.inferir_desde:
         p.error("--inferir-hasta debe ser posterior a --inferir-desde")
     if args.reproducir:
-        return reproducir(args)
+        return reproducir(args) if hay_token() else 2
 
     etapas = [e for e in ETAPAS if e in (args.etapas or ETAPAS)]          # siempre en el orden del pipeline
     if {"ingesta", "silver"} & set(etapas) and not (args.desde and args.hasta):
         p.error("--desde y --hasta son obligatorios para las etapas ingesta y silver")
     if args.desde and args.hasta and args.hasta < args.desde:
         p.error("--hasta debe ser posterior a --desde")
+
+    infiere = "ml" in etapas and "inferir" in args.ml_acciones
+    if args.subir_hf and ({"ingesta", "silver"} & set(etapas) or infiere) and not hay_token(escritura=True):
+        return 2
+    if args.descargar_modelos and infiere and not hay_token():
+        return 2
 
     ok = True
     for etapa in etapas:

@@ -17,9 +17,9 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from datetime import date
 
-from src.ingest.common import ErrorRed, configurar_logging
+from src.ingest.common import ErrorRed, configurar_logging, fecha_argumento
+from src.ingest.hf_hub import exigir_token
 
 from .pipeline import TABLAS
 
@@ -29,8 +29,8 @@ log = logging.getLogger("piriscope.silver")
 def construir_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m src.silver",
                                 description="Capa Silver de Piriscope (Bronze -> data/silver)")
-    p.add_argument("--desde", type=date.fromisoformat, help="Fecha inicial AAAA-MM-DD (incluida)")
-    p.add_argument("--hasta", type=date.fromisoformat, help="Fecha final AAAA-MM-DD (incluida)")
+    p.add_argument("--desde", type=fecha_argumento, help="Fecha inicial AAAA-MM-DD (incluida)")
+    p.add_argument("--hasta", type=fecha_argumento, help="Fecha final AAAA-MM-DD (incluida)")
     p.add_argument("--tablas", nargs="+", choices=TABLAS, default=list(TABLAS),
                    help="Tablas a generar (por defecto, todas)")
     p.add_argument("--descargar-hf", action="store_true",
@@ -56,7 +56,11 @@ def main(argv: list[str] | None = None) -> int:
     from . import hf_hub, pipeline, validacion
 
     try:
+        # Antes de descargar o procesar nada (varios minutos)
+        if args.subir_hf:
+            exigir_token(escritura=True)
         if args.descargar_hf:
+            exigir_token()
             hf_hub.descargar_bronze(args.tablas)
         pipeline.ejecutar(args.desde, args.hasta, args.tablas)
         if not args.sin_validar:

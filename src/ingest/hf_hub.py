@@ -38,6 +38,25 @@ def ruta_en_repo(fuente: str, timestamp: str, cfg: config.HuggingFaceConfig | No
     return f"{cfg.prefijo_raw}/{config.FUENTES[fuente]}/{timestamp}"
 
 
+def exigir_token(escritura: bool = False, cfg: config.HuggingFaceConfig | None = None) -> None:
+    """Falla con un mensaje claro si no hay token de Hugging Face (no comprueba que sea válido).
+
+    Para leer también vale la sesión de ``hf auth login``; las subidas usan siempre ``HF_TOKEN``.
+    """
+    cfg = cfg or config.HuggingFaceConfig()
+    if (cfg.token or "").strip():
+        return
+    if not escritura:
+        from huggingface_hub import get_token
+
+        if get_token():
+            return
+    raise RuntimeError(
+        f"Falta HF_TOKEN: copia .env.example como .env (en la raíz del proyecto) y pon tu token de "
+        f"{'escritura' if escritura else 'lectura'} de Hugging Face (https://huggingface.co/settings/tokens). "
+        f"Tu cuenta debe tener acceso al dataset {cfg.repo_id}")
+
+
 def _api(cfg: config.HuggingFaceConfig):
     from huggingface_hub import HfApi
 

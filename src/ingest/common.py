@@ -9,6 +9,7 @@ de cada fichero, los parámetros de la ejecución y la atribución de la fuente.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import logging
@@ -84,6 +85,15 @@ def es_error_red(exc: BaseException) -> bool:
 def error_red(origen: str, exc: BaseException) -> ErrorRed:
     ayuda = AYUDA_SSL if es_error_ssl(exc) else AYUDA_RED
     return ErrorRed(f"{origen}: {ayuda}\nDetalle: {exc}")
+
+
+def fecha_argumento(texto: str) -> date:
+    """Tipo de argparse para las fechas AAAA-MM-DD, con un mensaje claro si no existen (p. ej. 2024-02-31)."""
+    try:
+        return date.fromisoformat(texto)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"fecha no válida: '{texto}'. Usa el formato AAAA-MM-DD y un día que exista") from exc
 
 
 def configurar_logging(nivel: int = logging.INFO) -> None:

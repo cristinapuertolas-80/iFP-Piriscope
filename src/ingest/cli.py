@@ -29,20 +29,13 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-from .common import ErrorRed, configurar_logging
+from .common import ErrorRed, configurar_logging, fecha_argumento
 
 #: Código de salida cuando falla la conexión (certificados, DNS, proxy). Los
 #: scripts de carga se detienen al recibirlo en lugar de seguir con otros años.
 CODIGO_ERROR_RED = 3
 
 log = logging.getLogger("piriscope.ingest")
-
-
-def _fecha(texto: str) -> date:
-    try:
-        return date.fromisoformat(texto)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"Fecha no válida (AAAA-MM-DD): {texto}") from exc
 
 
 def resolver_rango(desde: date | None, hasta: date | None, dias: int | None,
@@ -66,8 +59,8 @@ def resolver_rango(desde: date | None, hasta: date | None, dias: int | None,
 
 
 def _anadir_rango(p: argparse.ArgumentParser, retraso: int = 0) -> None:
-    p.add_argument("--desde", type=_fecha, help="Fecha inicial AAAA-MM-DD (incluida)")
-    p.add_argument("--hasta", type=_fecha, help="Fecha final AAAA-MM-DD (incluida; por defecto ayer - retraso)")
+    p.add_argument("--desde", type=fecha_argumento, help="Fecha inicial AAAA-MM-DD (incluida)")
+    p.add_argument("--hasta", type=fecha_argumento, help="Fecha final AAAA-MM-DD (incluida; por defecto ayer - retraso)")
     p.add_argument("--dias", type=int, help="Alternativa: los últimos N días disponibles")
     p.add_argument("--retraso", type=int, default=retraso,
                    help=f"Días de retraso de publicación de la fuente (por defecto {retraso})")

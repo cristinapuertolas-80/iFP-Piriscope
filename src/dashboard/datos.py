@@ -19,6 +19,7 @@ import logging
 import os
 import unicodedata
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -291,6 +292,32 @@ def fmt_num(x, decimales: int = 1) -> str:
     if x is None or pd.isna(x):
         return "no disponible"
     return f"{float(x):.{decimales}f}".replace(".", ",")
+
+
+def leer_enlace(fecha: str | None, municipio: str | None, primera: pd.Timestamp, ultima: pd.Timestamp,
+                municipios) -> tuple[date, str | None, list[str]]:
+    """Fecha y municipio de un enlace (``?fecha=AAAA-MM-DD&municipio=32054``) y avisos si no son correctos.
+
+    Sin fecha válida se usa la última con predicción. Los avisos no repiten el texto del enlace: Streamlit lo
+    interpretaría como Markdown.
+    """
+    avisos, elegida = [], ultima.date()
+    if fecha:
+        try:
+            pedida = date.fromisoformat(fecha)
+        except ValueError:
+            avisos.append("La fecha del enlace no es válida (formato AAAA-MM-DD). "
+                          f"Se muestra la última disponible, el {fmt_fecha(ultima)}.")
+        else:
+            if primera.date() <= pedida <= ultima.date():
+                elegida = pedida
+            else:
+                avisos.append(f"No hay predicciones para el {pedida:%d/%m/%Y}, la fecha del enlace: van del "
+                              f"{fmt_fecha(primera)} al {fmt_fecha(ultima)}. Se muestra la última disponible.")
+    if municipio and municipio not in municipios:
+        avisos.append("El municipio del enlace no existe en Galicia (código INE de 5 cifras). Se muestra otro municipio.")
+        municipio = None
+    return elegida, municipio or None, avisos
 
 
 def fmt_fecha(f) -> str:

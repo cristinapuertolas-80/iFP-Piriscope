@@ -104,8 +104,9 @@ def test_geojson_tiene_los_313_municipios():
     assert cat[["nombre", "lat", "lon"]].notna().all().all()
 
 
-def test_app_arranca_con_datos_de_juguete(tmp_path, monkeypatch):
-    """Smoke test (contrato, apartado 10): la app arranca y lee predicciones.parquet sin errores."""
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    """La app con datos de juguete del 18 al 20/10/2026 (sin ejecutar)."""
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
@@ -128,8 +129,59 @@ def test_app_arranca_con_datos_de_juguete(tmp_path, monkeypatch):
 
     monkeypatch.setenv("PIRISCOPE_DASHBOARD_ORIGEN", "local")
     monkeypatch.setattr(config, "GOLD_DIR", tmp_path)
-    at = AppTest.from_file(str(config.REPO_ROOT / "src" / "dashboard" / "app.py"), default_timeout=60)
-    at.run()
+    import streamlit as st
+    st.cache_data.clear()                                          # cada test lee sus propios datos
+    return AppTest.from_file(str(config.REPO_ROOT / "src" / "dashboard" / "app.py"), default_timeout=60)
+
+
+def test_app_arranca_con_datos_de_juguete(app):
+    """Smoke test (contrato, apartado 10): la app arranca y lee predicciones.parquet sin errores."""
+    at = app.run()
     assert not at.exception, at.exception
     assert any("20/10/2026" in m.value for m in at.markdown)       # última fecha por defecto, no la de hoy
     assert any("Estimación sin FWI" in m.value for m in at.markdown)
+
+
+# --- enlaces ?fecha=&municipio= --------------------------------------------------------------------
+PRIMERA, ULTIMA = pd.Timestamp("2026-10-18"), pd.Timestamp("2026-10-20")
+
+
+def test_enlace_correcto_o_sin_parametros_no_avisa():
+    assert datos.leer_enlace("2026-10-19", "32054", PRIMERA, ULTIMA, {"32054"}) == (
+        pd.Timestamp("2026-10-19").date(), "32054", [])
+    assert datos.leer_enlace(None, None, PRIMERA, ULTIMA, {"32054"}) == (ULTIMA.date(), None, [])
+    assert datos.leer_enlace("", "", PRIMERA, ULTIMA, {"32054"}) == (ULTIMA.date(), None, [])
+
+
+@pytest.mark.parametrize("fecha", ["hola", "2026-02-31", "19/10/2026", "now", "2026-10-19T00:00:00Z", "1990-01-01",
+                                   "2027-01-01"])
+def test_enlace_con_fecha_incorrecta_usa_la_ultima_y_avisa(fecha):
+    elegida, _, avisos = datos.leer_enlace(fecha, None, PRIMERA, ULTIMA, {"32054"})
+    assert elegida == ULTIMA.date() and len(avisos) == 1 and "20/10/2026" in avisos[0]
+
+
+def test_enlace_con_municipio_incorrecto_avisa_sin_repetir_su_texto():
+    _, municipio, avisos = datos.leer_enlace("2026-10-19", "[x](http://malo)", PRIMERA, ULTIMA, {"32054"})
+    assert municipio is None and len(avisos) == 1 and "malo" not in avisos[0]
+
+
+def test_app_avisa_de_un_enlace_incorrecto_hasta_que_se_cambia_la_vista(app):
+    def avisos():
+        return [w.value for w in app.warning if "del enlace" in w.value or "fecha del enlace" in w.value]
+
+    app.query_params["fecha"] = "2026-10-19T00:00:00Z"              # antes rompía la app
+    app.query_params["municipio"] = "99999"
+    app.run()
+    assert not app.exception and len(avisos()) == 2
+    app.run()
+    assert len(avisos()) == 2                                       # siguen al volver a ejecutar
+    app.date_input(key="fecha").set_value(pd.Timestamp("2026-10-19").date()).run()
+    assert not app.exception and avisos() == []
+
+
+def test_app_abre_el_enlace_correcto_sin_avisar(app):
+    app.query_params["fecha"] = "2026-10-19"
+    app.query_params["municipio"] = "32054"
+    app.run()
+    assert not app.exception and not [w for w in app.warning if "enlace" in w.value]
+    assert str(app.session_state["fecha"]) == "2026-10-19" and app.session_state["municipio"] == "32054"
