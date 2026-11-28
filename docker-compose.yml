@@ -1,0 +1,40 @@
+# docker compose up                 -> dashboard en http://localhost:8501
+# docker compose run --rm pipeline  -> reproduce Silver, Gold y predicciones (README, apartado «6 bis»)
+#
+# HF_TOKEN se lee de .env al arrancar. Solo se pasan al contenedor las variables indicadas aquí.
+
+x-piriscope: &piriscope
+  image: piriscope:local
+  build: .
+  # En Linux, los ficheros de data/ y models/ quedan a nombre de este usuario (id -u / id -g)
+  user: "${PIRISCOPE_UID:-1000}:${PIRISCOPE_GID:-1000}"
+  volumes:
+    - ./data:/app/data
+    - ./models:/app/models
+
+services:
+  dashboard:
+    <<: *piriscope
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_REPO_ID: ${HF_REPO_ID:-}
+      # hf = predicciones publicadas; local = las de data/gold (las que genera el servicio pipeline)
+      PIRISCOPE_DASHBOARD_ORIGEN: ${PIRISCOPE_DASHBOARD_ORIGEN:-hf}
+    ports:
+      - "127.0.0.1:${PIRISCOPE_PUERTO:-8501}:8501"   # solo accesible desde este equipo
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8501/_stcore/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  pipeline:
+    <<: *piriscope
+    profiles: ["pipeline"]                            # no arranca con `docker compose up`
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_REPO_ID: ${HF_REPO_ID:-}
+    # Como entrypoint, admite más opciones: docker compose run --rm pipeline --inferir-desde 2026-11-01
+    entrypoint: ["python", "run_pipeline.py", "--reproducir", "--sin-dashboard"]
+    command: []
