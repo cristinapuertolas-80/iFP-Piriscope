@@ -1,0 +1,4 @@
+# Herramientas para revisar el código (no hacen falta para ejecutar el proyecto).
+# La versión de ruff debe ser la misma que en .pre-commit-config.yaml.
+ruff==0.17.6
+pre-commit==4.7.0

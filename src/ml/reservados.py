@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,9 +30,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.ingest.common import configurar_logging
+
 from .config import (
     COL_MUNICIPIO, COL_PROVINCIA, RESERVADOS_CSV, RESERVADOS_META_JSON, SEED, SILVER_DIR,
 )
+
+log = logging.getLogger("piriscope.ml.reservados")
 
 FRACCION = 0.20
 #: Años usados para medir la frecuencia de incendios: periodo común de las
@@ -141,15 +146,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hasta-anio", type=int, default=ANIO_HASTA)
     ap.add_argument("--forzar", action="store_true", help="sobrescribe una lista ya congelada")
     args = ap.parse_args(argv)
+    configurar_logging()
 
     if args.salida.exists() and not args.forzar:
-        print(f"ERROR: {args.salida} ya existe. La lista está congelada y no debe modificarse "
-              f"(usa --forzar solo si el equipo lo decide).", file=sys.stderr)
+        log.error("%s ya existe. La lista está congelada y no debe modificarse "
+                  "(usa --forzar solo si el equipo lo decide).", args.salida)
         return 2
     try:
         df = cargar_datos(args.silver_dir, args.desde_anio, args.hasta_anio)
     except (FileNotFoundError, ValueError) as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        log.error("%s", e)
         return 2
 
     out, bloques = seleccionar_reservados(df, args.fraccion, args.semilla)
@@ -175,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Días con incendio por municipio ({args.desde_anio}-{args.hasta_anio}): reservados "
           f"{resumen['dias_con_incendio_medios_reservados']} · resto "
           f"{resumen['dias_con_incendio_medios_no_reservados']}")
-    print(f"Escrito: {args.salida} y {args.meta}")
+    log.info("Escrito: %s y %s", args.salida, args.meta)
     return 0
 
 

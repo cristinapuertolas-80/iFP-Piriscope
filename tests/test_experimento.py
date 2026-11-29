@@ -1,8 +1,10 @@
+import logging
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.ml import config, experimento as ex
+from src.ml import experimento as ex
 
 
 @pytest.fixture(scope="module")
@@ -20,13 +22,14 @@ def _args(dataset, tmp_path, *extra):
             "--variantes", "con_fwi", "sin_fwi", "--n-estimators", "30", "--bootstrap", "10", *extra]
 
 
-def test_desarrollo_solo_valida_en_validacion_de_no_reservados(dataset, tmp_path, capsys):
+def test_desarrollo_solo_valida_en_validacion_de_no_reservados(dataset, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
     assert ex.main(_args(dataset, tmp_path)) == 0
     inf = pd.read_csv(tmp_path / "informe.csv")
     assert set(inf["escenario"]) == {"A-validacion"}
     assert set(inf["variante"]) == {"con_fwi", "sin_fwi"}
     assert set(inf["grupo"]) == {"global"}
-    assert "DESARROLLO" in capsys.readouterr().out
+    assert "DESARROLLO" in caplog.text
 
 
 def test_final_incluye_a_b_c_y_provincias(dataset, tmp_path):
@@ -56,9 +59,9 @@ def test_resumen_global_columnas(dataset, tmp_path):
     assert len(r) == 2
 
 
-def test_error_si_falta_el_dataset(tmp_path, capsys):
+def test_error_si_falta_el_dataset(tmp_path, caplog):
     assert ex.main(["--dataset", str(tmp_path / "nada.parquet")]) == 2
-    assert "src.features" in capsys.readouterr().err
+    assert "src.features" in caplog.text and caplog.records[-1].levelname == "ERROR"
 
 
 def test_error_si_el_dataset_no_cumple_el_contrato(dataset, tmp_path):

@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.subir:
             url = subir_modelos(a.version, a.models_dir, dry_run=a.dry_run)
             if url:
-                print(f"Publicado: {url}")
+                log.info("Publicado: %s", url)
         else:
             if a.dry_run:
                 ap.error("--dry-run solo se puede utilizar junto con --subir")

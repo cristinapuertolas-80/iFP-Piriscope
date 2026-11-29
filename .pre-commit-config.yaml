@@ -1,0 +1,7 @@
+# Revisión con ruff antes de cada commit (opcional). Para activarla, una sola vez:
+#   pip install -r environment/requirements-dev.txt && pre-commit install
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6   # la misma que en environment/requirements-dev.txt
+    hooks:
+      - id: ruff-check

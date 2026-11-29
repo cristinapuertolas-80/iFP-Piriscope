@@ -1,0 +1,10 @@
+# Configuración de ruff (revisión del código). Los tests se configuran en pytest.ini.
+[tool.ruff]
+target-version = "py310"   # versión mínima (README); el entorno fijado usa 3.12
+line-length = 120
+extend-exclude = ["data", "models"]
+
+[tool.ruff.lint]
+# Posibles errores (pyflakes, sintaxis, bugbear) y descuidos; sin reglas de formato, para no reescribir el código
+select = ["E4", "E7", "E9", "F", "W", "B"]
+ignore = ["B905"]          # zip() sin strict: los pares vienen de la misma tabla

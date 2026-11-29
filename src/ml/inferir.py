@@ -42,14 +42,19 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
 
 import pandas as pd
 
+from src.ingest.common import configurar_logging
+
 from . import config, predict, risk, splits, train
 from ..explainability import plots, shap_explain
+
+log = logging.getLogger("piriscope.ml.inferir")
 
 NIVELES_ALARMA = ("medio", "alto")
 UMBRAL_NULOS_AVISO = 0.30
@@ -245,6 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ejemplo-dir", type=Path, default=None, help="carpeta para figuras SHAP de ejemplo")
     ap.add_argument("--ejemplo-municipio", default=None, help="municipio del ejemplo (por defecto, el de mayor riesgo)")
     a = ap.parse_args(argv)
+    configurar_logging()
     min_resp = a.min_variables if a.min_variables_respaldo is None else a.min_variables_respaldo
 
     try:
@@ -292,10 +298,10 @@ def main(argv: list[str] | None = None) -> int:
         sin_prediccion = len(fuera) - n_respaldo
         n_mun_total = todo[config.COL_MUNICIPIO].nunique()
     except FileNotFoundError as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        log.error("%s", e)
         return 2
     except ValueError as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        log.error("%s", e)
         return 2
 
     # Primero las salidas de producción; las figuras de ejemplo van después y no pueden bloquearlas.
@@ -310,14 +316,14 @@ def main(argv: list[str] | None = None) -> int:
     top = ultimo.nlargest(5, "probabilidad")[["id_municipio", "fecha_objetivo", "probabilidad", "nivel_riesgo", "fwi"]]
     print(top.assign(probabilidad=top["probabilidad"].round(4), fwi=top["fwi"].round(2)).to_string(index=False))
     if n_sin_info:
-        print(f"Sin información suficiente (menos de {a.min_variables} variable(s) con dato, sin contar el mes): "
-              f"{n_sin_info:,} filas del modelo principal sin predicción")
+        log.info(f"Sin información suficiente (menos de {a.min_variables} variable(s) con dato, sin contar el mes): "
+                 f"{n_sin_info:,} filas del modelo principal sin predicción")
     if n_respaldo or sin_prediccion:
-        print(f"Fuera del dominio del modelo principal (falta alguna variable que nunca faltó al entrenar): "
-              f"{len(fuera):,} filas -> {n_respaldo:,} con el modelo de respaldo, {sin_prediccion:,} sin predicción")
+        log.info(f"Fuera del dominio del modelo principal (falta alguna variable que nunca faltó al entrenar): "
+                 f"{len(fuera):,} filas -> {n_respaldo:,} con el modelo de respaldo, {sin_prediccion:,} sin predicción")
     if sustituidas:
-        print(f"Sustituidas {sustituidas:,} predicciones anteriores del mismo municipio y fecha (p. ej. v1-respaldo por v1)")
-    print(f"Escrito: {a.salida_predicciones} y {a.salida_explicaciones}")
+        log.info(f"Sustituidas {sustituidas:,} predicciones anteriores del mismo municipio y fecha (p. ej. v1-respaldo por v1)")
+    log.info("Escrito: %s y %s", a.salida_predicciones, a.salida_explicaciones)
 
     d_ult = min(hasta, fechas.max())
     avisos = calcular_avisos(pred, todo, bundle, d_ult, a.min_cobertura, a.aviso_alarmas)
@@ -327,20 +333,18 @@ def main(argv: list[str] | None = None) -> int:
             avisos.append(f"la última fecha objetivo ({f.max():%Y-%m-%d}) va {retraso} días por detrás de hoy "
                           f"(máximo previsto: {a.max_retraso}); la fuente de datos llega con retraso")
     for m in avisos:
-        print(f"AVISO: {m}", file=sys.stderr)
+        log.warning("%s", m)
 
     codigo = 0
     if a.ejemplo_dir:
         if principal is None:
-            print("AVISO: no hay predicciones del modelo principal en el rango; no se generan figuras de ejemplo",
-                  file=sys.stderr)
+            log.warning("No hay predicciones del modelo principal en el rango; no se generan figuras de ejemplo")
         else:
             try:
                 for ruta in escribir_ejemplos(a.ejemplo_dir, bundle, principal, expls[0], todo, a.ejemplo_municipio):
-                    print(f"Ejemplo: {ruta}")
+                    log.info("Ejemplo: %s", ruta)
             except ValueError as e:
-                print(f"ERROR: no se generaron las figuras de ejemplo (las predicciones sí se escribieron): {e}",
-                      file=sys.stderr)
+                log.error("No se generaron las figuras de ejemplo (las predicciones sí se escribieron): %s", e)
                 codigo = 2
     return codigo
 

@@ -19,13 +19,18 @@ from __future__ import annotations
 
 import argparse
 import ast
+import logging
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from src.ingest.common import configurar_logging
+
 from . import config, evaluate, risk, splits, train
+
+log = logging.getLogger("piriscope.ml.experimento")
 
 COLUMNAS_INFORME = ["escenario", "algoritmo", "variante", "grupo", "sistema", "n", "n_pos", "prevalencia",
                     "auc_pr", "auc_pr_lo", "auc_pr_hi", "recall", "recall_lo", "recall_hi", "precision", "umbral",
@@ -135,28 +140,29 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--models-dir", type=Path, default=config.MODELS_DIR)
     ap.add_argument("--salida", type=Path, default=None)
     a = ap.parse_args(argv)
+    configurar_logging()
 
     try:
         df = pd.read_parquet(a.dataset)
         config.validate_schema(df)
         splits.check_partition_integrity(df)
     except FileNotFoundError:
-        print(f"ERROR: no existe {a.dataset}. Genera Gold con `python -m src.features`.", file=sys.stderr)
+        log.error("No existe %s. Genera Gold con `python -m src.features`.", a.dataset)
         return 2
     except ValueError as e:
-        print(f"ERROR en el dataset: {e}", file=sys.stderr)
+        log.error("Error en el dataset: %s", e)
         return 2
 
     n_boot = a.bootstrap if a.bootstrap is not None else (500 if a.final else 100)
     try:
         params = {**({"n_estimators": a.n_estimators} if a.n_estimators else {}), **parsear_params(a.param)} or None
     except ValueError as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        log.error("%s", e)
         return 2
     tr = splits.select_train(df, a.anio_desde)
-    print(f"Fase: {'FINAL' if a.final else 'DESARROLLO (solo validación de municipios no reservados)'}")
-    print(f"Entrenamiento: {len(tr):,} filas, {int(tr[config.TARGET].sum()):,} positivos "
-          f"({100 * tr[config.TARGET].mean():.2f} %)")
+    log.info("Fase: %s", "FINAL" if a.final else "DESARROLLO (solo validación de municipios no reservados)")
+    log.info(f"Entrenamiento: {len(tr):,} filas, {int(tr[config.TARGET].sum()):,} positivos "
+             f"({100 * tr[config.TARGET].mean():.2f} %)")
 
     informes = []
     try:
@@ -170,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
                 train.save_model(bundle, a.models_dir)
                 risk.save_thresholds(riesgo, a.models_dir)
     except ValueError as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        log.error("%s", e)
         return 2
 
     informe = pd.concat(informes, ignore_index=True)
@@ -180,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nRecall objetivo {a.recall_objetivo} (umbral fijado en validación; en esa partición el Recall es "
           f"el objetivo por construcción, compara Precision y AUC-PR)")
     print(resumen_global(informe).to_string(index=False))
-    print(f"\nInforme completo: {salida}")
+    log.info("Informe completo: %s", salida)
     return 0
 
 

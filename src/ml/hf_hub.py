@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.ingest.common import configurar_logging
+
 from . import config
 
 log = logging.getLogger("piriscope.ml.hf")
@@ -166,14 +168,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gold-dir", type=Path, default=config.GOLD_DIR)
     ap.add_argument("--dry-run", action="store_true", help="solo comprobar y mostrar qué se subiría")
     a = ap.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    configurar_logging()
     try:
         url = subir_gold(a.gold_dir, dry_run=a.dry_run)
     except (FileNotFoundError, ValueError, RuntimeError) as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        log.error("%s", e)
         return 2
     if url:
-        print(f"Publicado: {url}")
+        log.info("Publicado: %s", url)
     return 0
 
 
