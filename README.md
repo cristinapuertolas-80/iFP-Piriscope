@@ -111,6 +111,8 @@ CDSAPI_KEY=tu_clave_del_early_warning_data_store   # FWI de EFFIS/Copernicus
 HF_TOKEN=tu_token_de_hugging_face
 ```
 
+Si falta `HF_TOKEN` y hace falta para lo que se ha pedido, `run_pipeline.py` y `python -m src.silver` lo indican antes de empezar. Las fechas se escriben siempre como `AAAA-MM-DD`.
+
 ### 4. Ingesta de datos
 
 ```bash
@@ -209,6 +211,8 @@ python run_dashboard.py
 La primera vez crea `.venv` (o usa el entorno activo), instala solo las librerías del dashboard, pide un token de lectura de Hugging Face y lo guarda en `.env`, y comprueba el acceso al dataset; si tu cuenta aún no lo tiene, te dice dónde aceptarlo. Después abre el dashboard en el navegador. Las siguientes veces solo lo abre. Opciones: `--cambiar-token`, `--local` (usa `data/gold/` en lugar de Hugging Face) y `--solo-preparar`.
 
 El dashboard solo lee `predicciones.parquet` y `explicaciones.parquet` de Gold (y, si existe, `monitorizacion.json`, que alimenta la pestaña «Estado del sistema»), que descarga del dataset de Hugging Face (sin conexión usa `data/gold/`). Con el entorno ya preparado también se puede lanzar con `streamlit run src/dashboard/app.py`. El contrato de datos con ML está en [docs/contrato_dashboard_gold.md](docs/contrato_dashboard_gold.md) y el detalle del dashboard en [src/dashboard/README.md](src/dashboard/README.md).
+
+Un enlace puede abrir una fecha y un municipio concretos: `http://localhost:8501/?fecha=2026-11-10&municipio=32054`. Si alguno no es correcto, el dashboard avisa y muestra la última fecha disponible o un municipio con el mayor índice de riesgo del día.
 
 ### 7 bis. Con Docker (sin instalar Python)
 

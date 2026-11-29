@@ -69,6 +69,7 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
 | [DEC-57](#dec-57-reproducibilidad-del-reentrenamiento-comparación-de-v1-con-v1-check) | Reproducibilidad del reentrenamiento: comparación de v1 con v1-check | Reproducibilidad | Aceptada |
 | [DEC-58](#dec-58-reproducir-el-pipeline-con-un-solo-comando-run_pipelinepy---reproducir) | Reproducir el pipeline con un solo comando (`run_pipeline.py --reproducir`) | Reproducibilidad / Operación | Aceptada |
 | [DEC-59](#dec-59-arranque-con-docker-dashboard-y-pipeline) | Arranque con Docker: dashboard y pipeline | Reproducibilidad / Operación | Aceptada |
+| [DEC-60](#dec-60-validación-de-las-entradas-fechas-token-y-enlaces-del-dashboard) | Validación de las entradas: fechas, token y enlaces del dashboard | Calidad / UX | Aceptada |
 
 ---
 
@@ -800,7 +801,7 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
   - Ejecución en local (Linux, datos hasta el 25/11/2026): 6 min 48 s para los pasos 1 a 3. Silver con 96 comprobaciones, 0 errores y 2 avisos; 16.965 predicciones del 2026-10-02 al 2026-11-25 (313 municipios) y `verificar_salidas.py` correcto. El dashboard arranca sobre la Gold generada y se comprobó a mano.
   - `tests/test_run_pipeline_ml.py` cubre el orden de los pasos, la parada al fallar, las opciones incompatibles y el cierre con Ctrl+C; `tests/test_modelos_hf.py`, la segunda descarga sobre copias de solo lectura.
   - La fecha por defecto quedará antigua con el tiempo: cuanto más tarde se ejecute, más días se predicen (unos segundos más por cada mes).
-  - Pendiente (tarea 2): `Dockerfile` y `docker-compose.yml` (→ DEC-59), y el `Makefile` opcional.
+  - Pendiente (tarea 2): `Dockerfile` y `docker-compose.yml` (→ DEC-59). El `Makefile` opcional se descarta: **fuera de alcance** (2026-11-29), porque Windows no incluye `make` y `--reproducir` y Docker ya cubren el arranque.
 
 ---
 
@@ -821,6 +822,23 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
   - El dashboard arranca sin errores con los datos de Hugging Face y con los locales; sin token, indica que falta el acceso.
   - Probado solo en Linux (Docker 29.1, Compose 2.40): falta probarlo en Windows y macOS. En Linux, un usuario distinto del 1000 debe indicar `PIRISCOPE_UID` y `PIRISCOPE_GID`.
   - El código va dentro de la imagen: tras un `git pull` hay que ejecutar `docker compose build`.
+
+---
+
+### DEC-60. Validación de las entradas: fechas, token y enlaces del dashboard
+
+- **Fecha:** 2026-11-29 · **Estado:** Aceptada
+- **Responsable:** Guillermo (Data Engineering) · **Issue/PR:** #56
+- **Contexto:** la propuesta de mejoras para NF4 (tarea 6) pide validar las entradas con mensajes claros. Una fecha imposible daba un error de Python en inglés; sin token, el pipeline fallaba después de empezar con el error de Hugging Face; y el dashboard ignoraba sin avisar un `?fecha=` o un `?municipio=` incorrectos. Además, una fecha con zona horaria en el enlace rompía el dashboard.
+- **Decisión:**
+  - **Fechas:** `run_pipeline.py`, `src.silver` y `src.ingest` comparten `fecha_argumento` (`src/ingest/common.py`), que distingue la fecha que no existe del formato incorrecto.
+  - **Token:** `exigir_token` (`src/ingest/hf_hub.py`) comprueba antes de empezar que hay token, solo si la ejecución lo necesita. Para descargar también vale la sesión de `hf auth login`; para subir se exige `HF_TOKEN`. Código de salida 2.
+  - **Dashboard:** `leer_enlace` (`src/dashboard/datos.py`) avisa de la fecha o el municipio incorrectos y muestra la última fecha disponible o un municipio con el mayor índice de riesgo del día. El aviso se quita al elegir otra fecha u otro municipio.
+- **Alternativas descartadas:** detener el dashboard ante un enlace incorrecto (el resto de la vista sigue siendo útil); repetir en el aviso el texto del enlace (Streamlit lo interpreta como Markdown y permitiría insertar contenido); exigir siempre el token (Gold y la inferencia con modelos locales no lo necesitan).
+- **Consecuencias:**
+  - Se comprueba que el token existe, no que sea válido ni que tenga acceso al dataset.
+  - También se aceptan los otros formatos ISO que reconoce Python (`20240131`, `2024-W05-3`).
+  - `tests/test_run_pipeline_ml.py` y `tests/test_dashboard.py` cubren estos casos.
 
 ---
 
