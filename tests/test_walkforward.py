@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.ml import config, walkforward as wf
+from src.ml import walkforward as wf
 
 
 @pytest.fixture(scope="module")

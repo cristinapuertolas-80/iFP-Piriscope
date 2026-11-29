@@ -322,15 +322,15 @@ def construir_informe(pred, dataset, entrenamiento, calidad, variables, hoy: dat
 def resumen_markdown(i: dict) -> str:
     u = i["predicciones"]["ultima_fecha"]
     f = i["fuentes"]
-    l = [f"### Monitorización · estado: **{i['estado']}**",
-         f"- Última fecha: {u['fecha']} · {u['municipios']} municipios ({u['cobertura_pct']} %) · "
-         f"respaldo {u['pct_respaldo']} % · niveles {u['niveles']}",
-         f"- Retraso: AEMET {f['aemet']['retraso_dias']} d · FWI {f['fwi']['retraso_dias']} d "
-         f"({f['fwi']['dias_intermedio']} días de FWI intermedio)",
-         f"- Desviación: z máx. {i['deriva']['z_max_abs']} ({i['deriva']['variable_z_max']}) · "
-         f"PSI máx. {i['deriva']['psi_max']} (informativo)"]
-    l += [f"- ⚠️ {a}" for a in i["avisos"]] + [f"- ℹ️ {a}" for a in i["info"]]
-    return "\n".join(l) + "\n"
+    lineas = [f"### Monitorización · estado: **{i['estado']}**",
+              f"- Última fecha: {u['fecha']} · {u['municipios']} municipios ({u['cobertura_pct']} %) · "
+              f"respaldo {u['pct_respaldo']} % · niveles {u['niveles']}",
+              f"- Retraso: AEMET {f['aemet']['retraso_dias']} d · FWI {f['fwi']['retraso_dias']} d "
+              f"({f['fwi']['dias_intermedio']} días de FWI intermedio)",
+              f"- Desviación: z máx. {i['deriva']['z_max_abs']} ({i['deriva']['variable_z_max']}) · "
+              f"PSI máx. {i['deriva']['psi_max']} (informativo)"]
+    lineas += [f"- ⚠️ {a}" for a in i["avisos"]] + [f"- ℹ️ {a}" for a in i["info"]]
+    return "\n".join(lineas) + "\n"
 
 
 def _variables_modelo(ruta: Path) -> tuple[list[str], int | None]:

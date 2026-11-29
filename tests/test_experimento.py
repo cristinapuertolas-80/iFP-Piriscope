@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.ml import config, experimento as ex
+from src.ml import experimento as ex
 
 
 @pytest.fixture(scope="module")

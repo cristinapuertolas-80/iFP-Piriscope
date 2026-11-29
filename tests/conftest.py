@@ -17,7 +17,7 @@ def bronze(tmp_path):
 
 
 #ML
-from tests.toy_data import make_toy_gold
+from tests.toy_data import make_toy_gold  # noqa: E402
 
 
 @pytest.fixture(scope="session")

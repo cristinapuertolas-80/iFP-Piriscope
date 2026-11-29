@@ -74,8 +74,6 @@ def test_errores_claros(entorno, tmp_path, capsys):
 def test_varios_modelos_exige_elegir(entorno, tmp_path):
     otra = tmp_path / "models"
     b = train.train_model(entorno["df"], "xgboost", "sin_fwi", params={"n_estimators": 10})
-    for carpeta in (entorno["models"], otra):
-        pass
     import shutil
     shutil.copytree(entorno["models"], otra)
     train.save_model(b, otra)

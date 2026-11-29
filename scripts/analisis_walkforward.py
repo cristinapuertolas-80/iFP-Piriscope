@@ -111,7 +111,9 @@ def analizar(d: pd.DataFrame) -> None:
                       "umbral_medio": tm, "umbral_alto": ta,
                       "recall_medio": mm["recall"], "precision_medio": mm["precision"], "marcado_medio_%": mm["marcado_%"],
                       "recall_alto": ma["recall"], "precision_alto": ma["precision"], "marcado_alto_%": ma["marcado_%"]})
-        acum["y"].append(ye); acum["p"].append(pe); acum["medio"].append(pe >= tm)
+        acum["y"].append(ye)
+        acum["p"].append(pe)
+        acum["medio"].append(pe >= tm)
         acum["fecha"].append(pd.to_datetime(e["fecha"]).to_numpy())
     t1 = pd.DataFrame(filas)
     print("== 1. Niveles actuales (Recall objetivo 0,8 y 0,5, umbral fijado con el año anterior), por año")
@@ -150,8 +152,7 @@ def analizar(d: pd.DataFrame) -> None:
     print(t4.round(2).to_string())
 
     sat_filas, lift_ac = [], {x: ([], []) for x in (0.1, 0.2, 0.3)}
-    base_ac = []
-    for (anio, v, e), tm in zip(folds, t1["umbral_medio"]):
+    for (anio, _, e), tm in zip(folds, t1["umbral_medio"]):
         f = pd.to_datetime(e["fecha"])
         frac = (e["proba"] >= tm).groupby(f).transform("mean")
         dias = frac.groupby(f).first()
@@ -163,7 +164,8 @@ def analizar(d: pd.DataFrame) -> None:
         for x in lift_ac:
             if sat.any() and ye[sat].sum():
                 fila[f"lift_top{x:.0%}"] = ye[sat & (rk <= x)].mean() / ye[sat].mean() if (sat & (rk <= x)).any() else np.nan
-                lift_ac[x][0].append(ye[sat & (rk <= x)]); lift_ac[x][1].append(ye[sat])
+                lift_ac[x][0].append(ye[sat & (rk <= x)])
+                lift_ac[x][1].append(ye[sat])
         sat_filas.append(fila)
     print("\n== 4b. Días saturados por año y lift del ranking dentro de esos días (saturado = >= 50 % de municipios sobre «medio»)")
     print(pd.DataFrame(sat_filas).round(3).to_string(index=False))
