@@ -70,6 +70,7 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
 | [DEC-58](#dec-58-reproducir-el-pipeline-con-un-solo-comando-run_pipelinepy---reproducir) | Reproducir el pipeline con un solo comando (`run_pipeline.py --reproducir`) | Reproducibilidad / Operación | Aceptada |
 | [DEC-59](#dec-59-arranque-con-docker-dashboard-y-pipeline) | Arranque con Docker: dashboard y pipeline | Reproducibilidad / Operación | Aceptada |
 | [DEC-60](#dec-60-validación-de-las-entradas-fechas-token-y-enlaces-del-dashboard) | Validación de las entradas: fechas, token y enlaces del dashboard | Calidad / UX | Aceptada |
+| [DEC-61](#dec-61-calidad-del-código-ruff-y-logging) | Calidad del código: ruff y logging | Calidad | Aceptada |
 
 ---
 
@@ -839,6 +840,26 @@ Las decisiones iniciales proceden del documento de diseño técnico de la fase N
   - Se comprueba que el token existe, no que sea válido ni que tenga acceso al dataset.
   - También se aceptan los otros formatos ISO que reconoce Python (`20240131`, `2024-W05-3`).
   - `tests/test_run_pipeline_ml.py` y `tests/test_dashboard.py` cubren estos casos.
+
+---
+
+### DEC-61. Calidad del código: ruff y logging
+
+- **Fecha:** 2026-11-29 · **Estado:** Aceptada
+- **Responsable:** Guillermo (Data Engineering) · **Issue/PR:** #58
+- **Contexto:** la propuesta de mejoras para NF4 (tarea 6) pide ruff, pre-commit, lint en CI, cambiar los `print()` de `src/` por `logging` y guardar los logs de los workflows como artefacto. No había revisión automática del código, y los errores de `src/ml` y `src/features` se mostraban sin fecha ni nivel.
+- **Decisión:**
+  - **Ruff** (`pyproject.toml`) con reglas que señalan posibles errores (`E4`, `E7`, `E9`, `F`, `W`, `B` salvo `B905`). Se ejecuta en el trabajo `lint` de `tests.yml`; pre-commit es opcional. Versiones fijadas en `environment/requirements-dev.txt`, aparte del lockfile, que es el que usa la imagen de Docker.
+  - **Logging:** 31 de los 50 `print()` (errores, avisos y progreso) pasan a `logging` con la configuración común (`configurar_logging`). Los 19 que muestran el resultado del comando, como tablas y resúmenes, se mantienen.
+  - Los logs se muestran solo en la terminal: no se escriben en ficheros.
+- **Fuera de alcance:**
+  - **Logs como artefacto de los workflows:** el repositorio es público, así que cualquiera con cuenta de GitHub podría descargarlos, y GitHub no oculta los secretos dentro de un artefacto. Deberían guardarse en un sitio de acceso restringido; queda como mejora futura. El log de cada ejecución se sigue viendo en *Actions*.
+  - **Formato automático de todo el código:** cambiaría muchos ficheros y daría conflictos justo antes de congelar la versión 1.0.
+- **Alternativas descartadas:** todas las reglas por defecto de ruff (95 avisos, casi todos de estilo); convertir todos los `print()` (el resultado de los comandos no es un log).
+- **Consecuencias:**
+  - Ruff no encontró errores graves; se corrigieron los 12 avisos de las reglas elegidas.
+  - Los mensajes convertidos salen por stderr. Los códigos de salida no cambian.
+  - Con datos reales, 7.262 predicciones y 36.310 explicaciones idénticas antes y después del cambio. 431 tests correctos.
 
 ---
 
