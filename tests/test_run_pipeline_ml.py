@@ -10,6 +10,12 @@ import run_pipeline as rp
 from src.ml import config, experimento, hf_hub, inferir
 
 
+@pytest.fixture(autouse=True)
+def token(monkeypatch):
+    """Los tests no dependen de que el equipo tenga token (en CI no lo hay)."""
+    monkeypatch.setenv("HF_TOKEN", "hf_prueba")
+
+
 @pytest.fixture
 def etapas(monkeypatch):
     """Sustituye las cuatro etapas por funciones que registran la llamada y devuelven `resultado[nombre]`."""
@@ -377,3 +383,68 @@ def test_cerrar_el_dashboard_con_ctrl_c_no_es_un_error(monkeypatch):
 
     monkeypatch.setattr(rp.subprocess, "run", run)
     assert rp.lanzar_dashboard() == 0
+
+
+# --- validación de entradas ------------------------------------------------------------------------
+@pytest.fixture
+def sin_token(monkeypatch):
+    import huggingface_hub
+
+    monkeypatch.setenv("HF_TOKEN", "")
+    monkeypatch.setattr(huggingface_hub, "get_token", lambda: None)
+
+
+@pytest.mark.parametrize("opcion", ["--desde", "--hasta", "--inferir-desde", "--inferir-hasta"])
+@pytest.mark.parametrize("fecha, motivo", [("2024-02-31", "no existe"), ("2024-13-01", "no existe"),
+                                           ("31/12/2024", "no es válida"), ("ayer", "no es válida")])
+def test_fecha_imposible_da_un_mensaje_claro(etapas, capsys, opcion, fecha, motivo):
+    with pytest.raises(SystemExit) as exc:
+        rp.main(["--etapas", "gold", opcion, fecha])
+    assert exc.value.code == 2
+    assert (f"La fecha «{fecha}» {motivo}. Introduce una fecha real con el formato AAAA-MM-DD."
+            in capsys.readouterr().err)
+    assert etapas[0] == []
+
+
+@pytest.mark.parametrize("argv", [["--reproducir"], ["--etapas", "ml", "--descargar-modelos"],
+                                  ["--etapas", "ml", "--subir-hf"],
+                                  ["--etapas", "silver", "--desde", "2024-01-01", "--hasta", "2024-01-31", "--subir-hf"]])
+def test_sin_token_no_se_ejecuta_nada(etapas, pasos, sin_token, caplog, argv):
+    assert rp.main(argv) == 2
+    assert etapas[0] == [] and pasos[0] == []
+    assert "Falta HF_TOKEN" in caplog.text
+
+
+def test_el_token_solo_se_exige_si_hace_falta(etapas, sin_token):
+    assert rp.main(["--etapas", "gold", "ml"]) == 0
+    assert rp.main(["--etapas", "gold", "--subir-hf", "--descargar-modelos"]) == 0     # Gold no usa Hugging Face
+
+
+def test_la_sesion_de_hugging_face_vale_para_leer_pero_no_para_subir(etapas, sin_token, monkeypatch):
+    import huggingface_hub
+
+    monkeypatch.setattr(huggingface_hub, "get_token", lambda: "hf_sesion")
+    assert rp.main(["--etapas", "ml", "--descargar-modelos"]) == 0
+    assert rp.main(["--etapas", "ml", "--subir-hf"]) == 2
+
+
+@pytest.mark.parametrize("opcion", ["--descargar-hf", "--subir-hf"])
+def test_silver_sin_token_falla_antes_de_procesar(sin_token, monkeypatch, caplog, opcion):
+    from src.silver import __main__ as silver
+    from src.silver import hf_hub as silver_hf
+    from src.silver import pipeline
+
+    llamadas = []
+    monkeypatch.setattr(silver_hf, "descargar_bronze", lambda *a: llamadas.append("descargar"))
+    monkeypatch.setattr(pipeline, "ejecutar", lambda *a: llamadas.append("ejecutar"))
+    assert silver.main([opcion]) == 2
+    assert llamadas == [] and "Falta HF_TOKEN" in caplog.text
+
+
+@pytest.mark.parametrize("argv", [["--desde", "2024-02-31"], ["--hasta", "ayer"]])
+def test_silver_rechaza_fechas_imposibles(capsys, argv):
+    from src.silver import __main__ as silver
+
+    with pytest.raises(SystemExit):
+        silver.main(argv)
+    assert "Introduce una fecha real" in capsys.readouterr().err

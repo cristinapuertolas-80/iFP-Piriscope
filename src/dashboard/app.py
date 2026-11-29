@@ -127,10 +127,10 @@ provincia_de = dict(zip(catalogo["id_municipio"], catalogo["provincia"]))
 # ---------------------------------------------------------------------------
 if "fecha" not in st.session_state:
     # Un enlace puede abrir una fecha y un municipio concretos: ?fecha=2025-08-14&municipio=32054
-    pedida = pd.to_datetime(st.query_params.get("fecha"), errors="coerce")
-    st.session_state.fecha = (pedida if pd.notna(pedida) and primera <= pedida <= ultima else ultima).date()
-    if st.query_params.get("municipio") in nombres:
-        st.session_state.municipio = st.query_params["municipio"]
+    st.session_state.fecha, pedido, st.session_state.avisos_enlace = datos.leer_enlace(
+        st.query_params.get("fecha"), st.query_params.get("municipio"), primera, ultima, nombres)
+    if pedido:
+        st.session_state.municipio = pedido
 
 with st.sidebar:
     logo = REPO_ROOT / "docs" / "assets" / "logo-piriscope.svg"
@@ -169,6 +169,12 @@ with st.sidebar:
 
 if origen.aviso:
     st.warning(origen.aviso)
+
+# Los avisos del enlace se quitan cuando se elige otra fecha u otro municipio
+if st.session_state.get("vista_enlace") not in (None, (st.session_state.fecha, st.session_state.get("municipio"))):
+    st.session_state.avisos_enlace = []
+for aviso in st.session_state.get("avisos_enlace", []):
+    st.warning(aviso)
 
 fecha = pd.Timestamp(st.session_state.fecha).normalize()
 dia = preparar_dia(pred, catalogo, fecha, version_datos)
@@ -318,6 +324,7 @@ with tab_mapa:
         fila_mun = dia[dia["id_municipio"] == st.session_state["municipio"]].iloc[0]
         ficha_municipio(fila_mun)
     # La URL refleja lo que se ve, para poder compartir el enlace
+    st.session_state.setdefault("vista_enlace", (st.session_state.fecha, st.session_state["municipio"]))
     st.query_params.update({"fecha": f"{fecha:%Y-%m-%d}", "municipio": st.session_state["municipio"]})
 
     st.divider()

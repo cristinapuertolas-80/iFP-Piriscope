@@ -9,9 +9,11 @@ de cada fichero, los parámetros de la ejecución y la atribución de la fuente.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import logging
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -84,6 +86,16 @@ def es_error_red(exc: BaseException) -> bool:
 def error_red(origen: str, exc: BaseException) -> ErrorRed:
     ayuda = AYUDA_SSL if es_error_ssl(exc) else AYUDA_RED
     return ErrorRed(f"{origen}: {ayuda}\nDetalle: {exc}")
+
+
+def fecha_argumento(texto: str) -> date:
+    """Tipo de argparse para las fechas AAAA-MM-DD, con un mensaje claro si no existen (p. ej. 2024-02-31)."""
+    try:
+        return date.fromisoformat(texto)
+    except ValueError as exc:
+        motivo = "no existe" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", texto) else "no es válida"
+        raise argparse.ArgumentTypeError(
+            f"La fecha «{texto}» {motivo}. Introduce una fecha real con el formato AAAA-MM-DD.") from exc
 
 
 def configurar_logging(nivel: int = logging.INFO) -> None:
