@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -62,11 +64,11 @@ def test_municipio_de_ejemplo_concreto(entorno, tmp_path):
     assert inferir.main(_args(entorno, tmp_path, "--ejemplo-dir", str(tmp_path / "ej"), "--ejemplo-municipio", "99999")) == 2
 
 
-def test_errores_claros(entorno, tmp_path, capsys):
+def test_errores_claros(entorno, tmp_path, caplog):
     assert inferir.main(["--models-dir", str(tmp_path / "vacio"), "--dataset", str(entorno["dataset"])]) == 2
-    assert "Indica --modelo" in capsys.readouterr().err
+    assert "Indica --modelo" in caplog.text and caplog.records[-1].levelname == "ERROR"
     assert inferir.main(_args(entorno, tmp_path, "--modelo", "no_existe")) == 2
-    assert "Disponibles" in capsys.readouterr().err
+    assert "Disponibles" in caplog.text
     assert inferir.main(["--models-dir", str(entorno["models"]), "--dataset", str(tmp_path / "nada.parquet")]) == 2
     assert inferir.main(_args(entorno, tmp_path, "--desde", "2030-01-01", "--hasta", "2030-01-02")) == 2
 
@@ -120,13 +122,14 @@ def test_features_sin_nulos_detecta_las_que_nunca_faltaron(entorno):
     assert "temperatura" not in dom and "fwi" in dom and "mes" in dom
 
 
-def test_sin_respaldo_las_filas_sin_fwi_no_se_predicen(entorno_fwi_nulo, tmp_path, capsys):
+def test_sin_respaldo_las_filas_sin_fwi_no_se_predicen(entorno_fwi_nulo, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
     e = entorno_fwi_nulo
     assert inferir.main(_a(e, tmp_path, "--desde", "2023-12-28", "--hasta", "2023-12-31")) == 0
     pred = pd.read_parquet(tmp_path / "p.parquet")
     assert pd.to_datetime(pred["fecha_objetivo"]).max() == pd.Timestamp("2023-12-30")     # D=29 es el último con FWI
     assert pred["probabilidad"].notna().all() and (pred["version_modelo"] == "v1").all()
-    out = capsys.readouterr().out
+    out = caplog.text
     assert "sin predicción" in out and "0 con el modelo de respaldo" in out
 
 
@@ -144,10 +147,10 @@ def test_con_respaldo_se_predicen_con_el_modelo_sin_fwi(entorno_fwi_nulo, tmp_pa
     assert set(expl["id_prediccion"]) == set(pred["id_prediccion"])
 
 
-def test_ultimo_dia_fuera_de_dominio_falla_con_mensaje_claro(entorno_fwi_nulo, tmp_path, capsys):
+def test_ultimo_dia_fuera_de_dominio_falla_con_mensaje_claro(entorno_fwi_nulo, tmp_path, caplog):
     e = entorno_fwi_nulo
     assert inferir.main(_a(e, tmp_path)) == 2                      # el último día no tiene FWI
-    assert "modelo-respaldo" in capsys.readouterr().err
+    assert "modelo-respaldo" in caplog.text
     assert inferir.main(_a(e, tmp_path, "--modelo-respaldo", e["respaldo"])) == 0
     assert (pd.read_parquet(tmp_path / "p.parquet")["version_modelo"] == "v1-respaldo").all()
 
@@ -171,7 +174,8 @@ def test_con_informacion_ignora_el_mes():
     assert inferir.con_informacion(df, B(), 2).tolist() == [False, False, True]
 
 
-def test_filas_sin_meteorologia_no_se_predicen_ni_con_respaldo(entorno_fwi_nulo, tmp_path, capsys):
+def test_filas_sin_meteorologia_no_se_predicen_ni_con_respaldo(entorno_fwi_nulo, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
     e = entorno_fwi_nulo
     df = pd.read_parquet(e["dataset"])
     df.loc[df["fecha"] == "2023-12-31", config.METEO_FEATURES + ["racha_dias_secos", "precip_acum_7d"]] = np.nan
@@ -187,7 +191,7 @@ def test_filas_sin_meteorologia_no_se_predicen_ni_con_respaldo(entorno_fwi_nulo,
     n = e["df"]["id_municipio"].nunique()
     assert len(pred[pd.to_datetime(pred["fecha_objetivo"]) == "2023-12-31"]) == n
     assert pred["probabilidad"].notna().all()
-    assert f"{n} sin predicción" in capsys.readouterr().out.replace(",", "").replace(".", "")
+    assert f"{n} sin predicción" in caplog.text.replace(",", "").replace(".", "")
 
 
 def test_min_variables_mas_estricto_omite_filas_poco_informadas(entorno, tmp_path):
@@ -271,11 +275,12 @@ def test_escritura_atomica_si_falla_no_toca_lo_existente(entorno, tmp_path, monk
     assert not list(tmp_path.glob("*.tmp"))
 
 
-def test_min_variables_respaldo_propio(entorno_fwi_nulo, tmp_path, capsys):
+def test_min_variables_respaldo_propio(entorno_fwi_nulo, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
     e = entorno_fwi_nulo
     args = _a(e, tmp_path, "--desde", "2023-12-28", "--hasta", "2023-12-31", "--modelo-respaldo", e["respaldo"])
     assert inferir.main(args + ["--min-variables-respaldo", "99"]) == 0
     pred = pd.read_parquet(tmp_path / "p.parquet")
     assert (pred["version_modelo"] == "v1").all()                           # el respaldo no llega a 99 variables
     assert pd.to_datetime(pred["fecha_objetivo"]).max() == pd.Timestamp("2023-12-30")
-    assert "sin predicción" in capsys.readouterr().out
+    assert "sin predicción" in caplog.text

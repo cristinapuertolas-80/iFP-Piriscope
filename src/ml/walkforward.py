@@ -21,14 +21,19 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from src.ingest.common import configurar_logging
+
 from . import config, evaluate, risk, splits, train
 from .experimento import COLUMNAS_DIF, con_bloques, parsear_params
+
+log = logging.getLogger("piriscope.ml.walkforward")
 
 COLUMNAS = ["anio", "variante", "sistema", "n", "n_pos", "prevalencia", "auc_pr", "auc_pr_lo", "auc_pr_hi",
             "recall", "precision", *COLUMNAS_DIF]
@@ -113,8 +118,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--guardar-predicciones", type=Path, default=None, metavar="RUTA.parquet",
                     help="guarda las probabilidades de cada pliegue y sus umbrales de riesgo (RUTA_umbrales.csv)")
     a = ap.parse_args(argv)
+    configurar_logging()
     if a.salida.exists():
-        print(f"AVISO: se sobrescribirá {a.salida}", file=sys.stderr)
+        log.warning("Se sobrescribirá %s", a.salida)
     extra = [] if a.guardar_predicciones else None
 
     try:
@@ -129,14 +135,14 @@ def main(argv: list[str] | None = None) -> int:
         partes = []
         for anio in range(a.desde_fold, hasta + 1):
             for variante in a.variantes:
-                print(f"Pliegue {anio} · {variante} ...", flush=True)
+                log.info("Pliegue %d · %s ...", anio, variante)
                 partes.append(correr_pliegue(df, anio, a.algoritmo, variante, a.recall_objetivo, a.bootstrap,
                                              a.bloque_dias, params, a.anio_desde, a.excluir, extra))
     except FileNotFoundError:
-        print(f"ERROR: no existe {a.dataset}. Genera Gold con `python -m src.features`.", file=sys.stderr)
+        log.error("No existe %s. Genera Gold con `python -m src.features`.", a.dataset)
         return 2
     except ValueError as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        log.error("%s", e)
         return 2
 
     informe = pd.concat(partes, ignore_index=True)
@@ -145,13 +151,13 @@ def main(argv: list[str] | None = None) -> int:
     res = resumen_pliegues(informe)
     print("\n" + res.to_string(index=False))
     print("\n" + veredicto(res).to_string(index=False))
-    print(f"\nInforme completo: {a.salida}")
+    log.info("Informe completo: %s", a.salida)
     if extra:
         a.guardar_predicciones.parent.mkdir(parents=True, exist_ok=True)
         pd.concat([p for p, _ in extra], ignore_index=True).to_parquet(a.guardar_predicciones, index=False)
         umb = a.guardar_predicciones.with_name(a.guardar_predicciones.stem + "_umbrales.csv")
         pd.DataFrame([u for _, u in extra]).to_csv(umb, index=False)
-        print(f"Predicciones: {a.guardar_predicciones}\nUmbrales de riesgo por pliegue: {umb}")
+        log.info("Predicciones: %s · umbrales de riesgo por pliegue: %s", a.guardar_predicciones, umb)
     return 0
 
 

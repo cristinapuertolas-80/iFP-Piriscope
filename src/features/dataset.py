@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -24,8 +25,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.ingest.common import configurar_logging
+
 from ..ml import config as mlcfg
 from .derived import anadir_derivadas
+
+log = logging.getLogger("piriscope.features")
 
 COL_MUN, COL_FECHA = mlcfg.COL_MUNICIPIO, mlcfg.COL_FECHA
 FWI_COLS = mlcfg.FWI_FEATURES
@@ -164,19 +169,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--anio-validacion", type=int, default=Params.anio_validacion)
     ap.add_argument("--anio-test", type=int, default=Params.anio_test)
     a = ap.parse_args(argv)
+    configurar_logging()
     try:
         p = Params(a.umbral_seco_mm, a.min_dias_acum, a.anio_train_hasta, a.anio_validacion, a.anio_test)
         silver = leer_silver(a.silver_dir)
         df = construir_dataset(silver, leer_reservados(a.reservados, silver["municipio"]), p)
         inf = escribir_gold(df, a.gold_dir, p)
     except (FileNotFoundError, ValueError) as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        log.error("%s", e)
         return 2
     print(f"Filas: {inf['filas']:,} ({inf['filas_etiquetadas']:,} etiquetadas) · {inf['fecha_min']} a {inf['fecha_max']}")
     print(f"Días con incendio (positivos): {inf['positivos']:,} = {inf['prevalencia_pct']} % de las filas etiquetadas")
     print("Prevalencia % por partición:", inf["prevalencia_pct_por_particion"])
     print("Nulos % (filas etiquetadas):", inf["nulos_pct_filas_etiquetadas"])
-    print(f"Escrito en {a.gold_dir}")
+    log.info("Escrito en %s", a.gold_dir)
     return 0
 
 

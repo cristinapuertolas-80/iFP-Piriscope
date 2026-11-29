@@ -48,10 +48,10 @@ def test_cli_informe_por_anio_y_veredicto(dataset, tmp_path, capsys):
     assert "anios_modelo_mejor" in capsys.readouterr().out
 
 
-def test_no_toca_el_anio_de_test(dataset, tmp_path, capsys):
+def test_no_toca_el_anio_de_test(dataset, tmp_path, caplog):
     _, ruta = dataset
     assert wf.main(_args(ruta, tmp_path, "--desde-fold", "2022", "--hasta-fold", "2023")) == 2
-    assert "test" in capsys.readouterr().err
+    assert "no se toca" in caplog.text and caplog.records[-1].levelname == "ERROR"
 
 
 def test_error_si_falta_el_dataset(tmp_path):
