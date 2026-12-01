@@ -248,10 +248,13 @@ def explicacion_municipio(fila: pd.Series) -> None:
     valores = list(fig.data[0].x)
     fig.update_traces(text=[f"{v:+.2f}".replace(".", ",") + (" sube" if v > 0 else " baja") for v in valores],
                       cliponaxis=False, textfont={"size": 12})
+    # Eje simétrico alrededor de 0 para que «sube» y «baja» se lean a la misma escala, con margen para el
+    # texto de cada barra, decimales con coma y la misma unidad que la cascada (escala interna del modelo)
     tope = max(abs(v) for v in valores) or 1
-    fig.update_layout(title=None, xaxis_title="Contribución al índice de riesgo", height=330,
-                      xaxis={"range": [-2.1 * tope if min(valores) < 0 else 0, 2.1 * tope if max(valores) > 0 else 0],
-                             "zeroline": True},
+    fig.update_layout(title=None, height=330, separators=",.",
+                      xaxis={"title": {"text": "Contribución al riesgo (escala interna del modelo)"},
+                             "range": [-2.1 * tope, 2.1 * tope], "zeroline": True, "zerolinewidth": 2,
+                             "zerolinecolor": "#888", "tickformat": "+.2f", "nticks": 7},
                       margin={"l": 10, "r": 10, "t": 10, "b": 10}, font={"size": 13})
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
     st.caption("Barras naranjas: suben el riesgo · barras azules: lo bajan · gris: el resto de variables. "
@@ -374,9 +377,13 @@ with tab_tabla:
             lambda v: "—" if pd.isna(v) else ("Estimación sin FWI" if str(v).endswith("-respaldo") else "Principal")),
         "Código INE": tabla["id_municipio"],
     })
-    st.dataframe(vista, hide_index=True, width="stretch", height=520,
-                 column_config={"Índice de riesgo (%)": st.column_config.NumberColumn(format="%.2f %%"),
-                                "FWI": st.column_config.NumberColumn(format="%.1f")})
+    # Los huecos (municipios sin predicción, FWI de las estimaciones de respaldo) se muestran como «—» y
+    # «no disponible» en vez de «None». El Styler solo cambia lo que se ve: las columnas siguen siendo
+    # numéricas, así que ordenar por ellas funciona igual
+    estilo = vista.style.format(
+        {"Índice de riesgo (%)": lambda v: "—" if pd.isna(v) else f"{v:.2f} %".replace(".", ","),
+         "FWI": lambda v: "no disponible" if pd.isna(v) else f"{v:.1f}".replace(".", ",")})
+    st.dataframe(estilo, hide_index=True, width="stretch", height=520)
     st.caption(f"{len(vista)} municipios. Ordena pulsando en la cabecera de cada columna.")
     st.download_button("⬇️ Descargar CSV", vista.to_csv(index=False).encode("utf-8-sig"),
                        file_name=f"piriscope_{fecha:%Y-%m-%d}.csv", mime="text/csv")
