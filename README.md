@@ -5,8 +5,8 @@
 **Sistema de estimación diaria de riesgo de incendio forestal por municipio**
 Proyecto del módulo C088 · Proyecto de Inteligencia Artificial y Big Data · Grupo 6
 
-![Estado](https://img.shields.io/badge/Estado-Producto%20funcional%20en%20local-green)
-![Fase](https://img.shields.io/badge/Fase-NF3%20·%20Producto%20funcional-blue)
+![Estado](https://img.shields.io/badge/Estado-v1.0.0%20·%20Producto%20final-green)
+![Fase](https://img.shields.io/badge/Fase-NF4%20·%20Pulido%2C%20despliegue%20y%20presentación-blue)
 ![Python](https://img.shields.io/badge/Python-3.12%20(%E2%89%A5%203.10)-blue)
 [![Tests](https://github.com/cristinapuertolas-80/iFP-Piriscope/actions/workflows/tests.yml/badge.svg)](https://github.com/cristinapuertolas-80/iFP-Piriscope/actions/workflows/tests.yml)
 
@@ -69,7 +69,7 @@ El sistema se organiza como un **pipeline de datos con arquitectura medallón** 
 - **Predicción diaria automática:** al terminar bien la ingesta, el workflow `prediccion_diaria.yml` regenera Silver, Gold, las predicciones D+1 y la monitorización, y las publica en el dataset (DEC-55, DEC-56).
 - **Despliegue monolítico:** frontend y backend en Streamlit, pero con la lógica separada en módulos de `src/` que solo se comunican mediante ficheros Parquet y el modelo serializado.
 
-El diagrama anterior es el del diseño (NF2). La arquitectura **tal como está implementada** (módulos, comandos, ficheros intermedios, Hugging Face y workflows) está en [docs/arquitectura_implementada.png](docs/arquitectura_implementada.png).
+El diagrama anterior es el del diseño (NF2). La arquitectura **final, tal como está implementada en `v1.0.0`** (workflows de ingesta y predicción diaria, Hugging Face, reproducción en un comando, Docker y dashboard) está en [docs/arquitectura_implementada.png](docs/arquitectura_implementada.png). La de la entrega NF3 sigue en el tag `nf3-final`.
 
 Más detalle en la [documentación y diseño técnico](docs/NF2_Documentacion_y_Diseno_Tecnico.pdf) y en el [registro de decisiones](docs/decisiones.md).
 
@@ -77,7 +77,7 @@ Más detalle en la [documentación y diseño técnico](docs/NF2_Documentacion_y_
 
 ## ▶️ Cómo ejecutar
 
-> ✅ **Producto funcional en local (NF3).** La **ingesta de datos** ([`src/ingest`](src/ingest/README.md)), la **capa Silver** ([`src/silver`](src/silver/README.md)), la **capa Gold** ([`src/features`](src/features/README.md)) y los módulos de **ML y explicabilidad** ([`src/ml`](src/ml/README.md), [`src/explainability`](src/explainability/README.md)) ya están implementados y se ejecutan desde `run_pipeline.py`. El **dashboard** ([`src/dashboard`](src/dashboard/README.md)) se lanza con Streamlit. Lo que falta para NF4 está en [Limitaciones y pendientes](#-limitaciones-y-pendientes).
+> ✅ **Producto final `v1.0.0` (NF4).** La **ingesta de datos** ([`src/ingest`](src/ingest/README.md)), la **capa Silver** ([`src/silver`](src/silver/README.md)), la **capa Gold** ([`src/features`](src/features/README.md)) y los módulos de **ML y explicabilidad** ([`src/ml`](src/ml/README.md), [`src/explainability`](src/explainability/README.md)) ya están implementados y se ejecutan desde `run_pipeline.py`. El **dashboard** ([`src/dashboard`](src/dashboard/README.md)) se lanza con Streamlit. En NF4 se añaden la predicción diaria automática, la monitorización, la reproducción en un comando (`--reproducir`) y Docker. Las limitaciones que quedan están en [Limitaciones y pendientes](#-limitaciones-y-pendientes).
 
 ### 1. Requisitos previos
 
@@ -251,9 +251,9 @@ pre-commit install      # opcional: lo revisa también antes de cada commit
 
 ## 🚧 Limitaciones y pendientes
 
-Estado a la entrega de NF3. El detalle de cada punto está en [docs/decisiones.md](docs/decisiones.md) (sección *Decisiones pendientes*) y en [src/ml/README.md](src/ml/README.md).
+Estado a la entrega de NF4 (tag `v1.0.0`). El detalle de cada punto está en [docs/decisiones.md](docs/decisiones.md) (sección *Decisiones pendientes*) y en [src/ml/README.md](src/ml/README.md).
 
-- **La publicación diaria está implementada y activada.** Tras cada ingesta correcta, `prediccion_diaria.yml` regenera Silver, Gold y las predicciones y comprueba su publicación (DEC-55), pero solo sube a Hugging Face con la variable `HF_PUBLICAR=true`; hasta entonces las predicciones publicadas no se actualizan solas (a mano, `run_pipeline.py --subir-hf` o `python -m src.ml.hf_hub`, DEC-53). Si la ingesta de un día falla (por ejemplo, por un error 500 de AEMET), esa predicción no se ejecuta y se recupera al día siguiente. El dashboard muestra la última fecha publicada, no la de hoy.
+- **La publicación diaria está implementada, pendiente de activar.** Tras cada ingesta correcta, `prediccion_diaria.yml` regenera Silver, Gold y las predicciones y comprueba su publicación (DEC-55), pero solo sube a Hugging Face con la variable `HF_PUBLICAR=true`; hasta entonces las predicciones publicadas no se actualizan solas (a mano, `run_pipeline.py --subir-hf` o `python -m src.ml.hf_hub`, DEC-53). Si la ingesta de un día falla (por ejemplo, por un error 500 de AEMET), esa predicción no se ejecuta y se recupera al día siguiente. El dashboard muestra la última fecha publicada, no la de hoy.
 - **Publicación en Hugging Face sin probar contra el dataset real**: `python -m src.ml.hf_hub` (Gold) y `python -m src.ml.modelos_hf --subir` (modelos) están cubiertos por tests con un cliente simulado y sus comprobaciones previas se ejecutan sobre los ficheros reales con `--dry-run` en el workflow de evidencias, pero aún no se ha hecho una subida real con ellos.
 - **El FWI llega con retraso**: los últimos días se predicen con el modelo de respaldo (sin FWI), que no mejora al FWI y discrimina poco (pocos valores distintos por día).
 - **Rendimiento modesto** frente al FWI, un solo año de test, **A Coruña no mejora** al FWI y la probabilidad no está calibrada (se presenta como índice de riesgo). Política de niveles provisional (DEC-49): en sequía casi todos los municipios quedan en «medio» o «alto».
@@ -262,7 +262,7 @@ Estado a la entrega de NF3. El detalle de cada punto está en [docs/decisiones.m
 - **Pendiente de verificar con datos reales**: el reentrenamiento desde el orquestador (`--ml-acciones entrenar`; con `experimento.py --final` ya se comprobó que `v1-check` reproduce `v1`, DEC-57), comparar el FWI intermedio con el consolidado y contrastar las etiquetas de 2022-2023 con las estadísticas definitivas de EGIF.
 - **Monitorización**: la pestaña «Estado del sistema» vigila la cobertura, el uso del respaldo, los retrasos de las fuentes y la desviación de las variables de entrada frente al entrenamiento, con umbrales provisionales (DEC-56). No mide el acierto real del modelo.
 - **El dataset de Hugging Face es de acceso restringido**: reproducir requiere una cuenta con acceso aceptado.
-- **Detalles de interfaz**: en la tabla del día, las celdas sin valor (FWI de las estimaciones sin FWI, municipios sin dato) aparecen como «None», que es como `st.dataframe` pinta los nulos; y en la explicación SHAP el título del eje horizontal se corta en algunos anchos de pantalla.
+- **Docker probado solo en Linux**: falta probarlo en Windows y macOS (DEC-59).
 
 ---
 
@@ -346,6 +346,7 @@ Cada carpeta de `src/` tiene su propio README con el detalle de sus módulos. Lo
 - [NF1 · Presentación y viabilidad](docs/NF1_Presentacion_y_Viabilidad.pdf)
 - [NF2 · Documentación y diseño técnico](docs/NF2_Documentacion_y_Diseno_Tecnico.pdf)
 - [NF3 · Producto funcional y repositorio reproducible](docs/NF3_Producto_Funcional_y_Repositorio_Reproducible.pdf) (describe el tag `nf3-final`, commit `ee9b8e0`; evidencias en la rama [`evidencias/nf3`](https://github.com/cristinapuertolas-80/iFP-Piriscope/tree/evidencias/nf3))
+- [NF4 · Pulido, despliegue y presentación](docs/NF4_Pulido_Despliegue_y_Presentacion.pdf) (memoria final; describe el tag `v1.0.0`)
 - [Plan de ingesta de datos](docs/plan_ingesta.md)
 - [Decisiones de diseño](docs/decisiones.md)
 - [Contrato de datos entre ML y dashboard](docs/contrato_dashboard_gold.md)
