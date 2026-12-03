@@ -237,6 +237,16 @@ pytest
 
 Los tests también se ejecutan automáticamente con **GitHub Actions** en cada Pull Request y en `main` ([`tests.yml`](.github/workflows/tests.yml)), con las versiones del lockfile, y guardan el informe JUnit. No necesitan red ni datos reales: usan datos de juguete con el esquema de cada capa y dobles de las APIs. Las comprobaciones sobre los datos reales (validación de Silver, `verificar_salidas.py`, reproducibilidad de las predicciones) se ejecutan en [`evidencias.yml`](.github/workflows/evidencias.yml).
 
+### 9. Revisar el código
+
+```bash
+pip install -r environment/requirements-dev.txt
+ruff check .
+pre-commit install      # opcional: lo revisa también antes de cada commit
+```
+
+**Ruff** busca posibles errores sin ejecutar el código (reglas en `pyproject.toml`). GitHub Actions lo ejecuta en cada Pull Request y en `main` (trabajo `lint` de [`tests.yml`](.github/workflows/tests.yml)).
+
 ---
 
 ## 🚧 Limitaciones y pendientes
